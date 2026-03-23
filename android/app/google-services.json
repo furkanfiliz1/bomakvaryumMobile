@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "1007339268927",
+    "firebase_url": "https://bomakvaryum-d98d2-default-rtdb.europe-west1.firebasedatabase.app",
+    "project_id": "bomakvaryum-d98d2",
+    "storage_bucket": "bomakvaryum-d98d2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1007339268927:android:91da851827a35a30ebc18a",
+        "android_client_info": {
+          "package_name": "com.bomakvaryum.bomakvaryumotomasyon"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyABHthOEUIBLajWWBYVmvQDVVB8PGYMS94"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
