@@ -6,6 +6,8 @@ import {
   Modal,
   ScrollView,
   StyleSheet,
+  Keyboard,
+  useWindowDimensions,
 } from 'react-native';
 import { Controller } from 'react-hook-form';
 import { IInputSelect } from '../types';
@@ -25,6 +27,7 @@ export default function InputSelect(props: IInputSelect) {
     mb = 0,
   } = props;
 
+  const { height } = useWindowDimensions();
   const [pickerVisible, setPickerVisible] = useState(false);
 
   if (!visible) return null;
@@ -63,8 +66,12 @@ export default function InputSelect(props: IInputSelect) {
                 error && styles.selectButtonError,
                 (readonly || disabled) && styles.selectButtonDisabled,
               ]}
+              accessibilityRole="button"
+              accessibilityLabel={label || defaultTitle}
+              testID={`select-${name}`}
               onPress={() => {
                 if (!readonly && !disabled) {
+                  Keyboard.dismiss();
                   setPickerVisible(true);
                 }
               }}
@@ -85,59 +92,93 @@ export default function InputSelect(props: IInputSelect) {
               <Text style={styles.errorText}>{error.message}</Text>
             ) : null}
 
-            <Modal
-              visible={pickerVisible}
-              animationType="slide"
-              transparent
-              onRequestClose={() => setPickerVisible(false)}
-            >
-              <View style={styles.modalOverlay}>
-                <TouchableOpacity
-                  style={StyleSheet.absoluteFillObject}
-                  activeOpacity={1}
-                  onPress={() => setPickerVisible(false)}
-                />
-                <View style={styles.pickerSheet}>
-                  <View style={styles.pickerHandle} />
-                  {label ? (
-                    <Text style={styles.pickerTitle}>{label} Seç</Text>
-                  ) : null}
-                  <ScrollView showsVerticalScrollIndicator={false}>
-                    {options.map((option, index) => {
-                      const optValue = getValue(option);
-                      const optLabel = getLabel(option);
-                      const isSelected = optValue === value;
-                      return (
-                        <TouchableOpacity
-                          key={String(optValue ?? index)}
-                          style={[
-                            styles.pickerOption,
-                            isSelected && styles.pickerOptionActive,
-                          ]}
-                          onPress={() => {
-                            onChange(optValue);
-                            setPickerVisible(false);
-                          }}
-                          activeOpacity={0.7}
-                        >
-                          <Text
+            {pickerVisible ? (
+              <Modal
+                visible={pickerVisible}
+                animationType="fade"
+                presentationStyle="overFullScreen"
+                transparent
+                onRequestClose={() => setPickerVisible(false)}
+              >
+                <View
+                  style={styles.modalOverlay}
+                  accessibilityViewIsModal
+                  onAccessibilityEscape={() => setPickerVisible(false)}
+                >
+                  <TouchableOpacity
+                    testID={`select-${name}-backdrop`}
+                    accessibilityRole="button"
+                    accessibilityLabel="Seçimi kapat"
+                    style={StyleSheet.absoluteFillObject}
+                    activeOpacity={1}
+                    onPress={() => setPickerVisible(false)}
+                  />
+                  <View
+                    style={[
+                      styles.pickerSheet,
+                      { height: Math.max(160, height * 0.65) },
+                    ]}
+                  >
+                    <View style={styles.pickerHandle} />
+                    {label ? (
+                      <Text style={styles.pickerTitle}>{label} Seç</Text>
+                    ) : null}
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Kapat"
+                      testID={`select-${name}-close`}
+                      onPress={() => setPickerVisible(false)}
+                      style={styles.closeButton}
+                    >
+                      <Text style={styles.closeText}>Kapat</Text>
+                    </TouchableOpacity>
+                    <ScrollView
+                      style={styles.optionList}
+                      keyboardShouldPersistTaps="handled"
+                      showsVerticalScrollIndicator={false}
+                    >
+                      {options.length === 0 ? (
+                        <Text style={styles.emptyText}>Seçenek bulunamadı</Text>
+                      ) : null}
+                      {options.map((option, index) => {
+                        const optValue = getValue(option);
+                        const optLabel = getLabel(option);
+                        const isSelected = optValue === value;
+                        return (
+                          <TouchableOpacity
+                            key={String(optValue ?? index)}
+                            testID={`select-${name}-option-${index}`}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: isSelected }}
                             style={[
-                              styles.pickerOptionText,
-                              isSelected && styles.pickerOptionTextActive,
+                              styles.pickerOption,
+                              isSelected && styles.pickerOptionActive,
                             ]}
+                            onPress={() => {
+                              onChange(optValue);
+                              setPickerVisible(false);
+                            }}
+                            activeOpacity={0.7}
                           >
-                            {optLabel}
-                          </Text>
-                          {isSelected ? (
-                            <Text style={styles.pickerCheck}>✓</Text>
-                          ) : null}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
+                            <Text
+                              style={[
+                                styles.pickerOptionText,
+                                isSelected && styles.pickerOptionTextActive,
+                              ]}
+                            >
+                              {optLabel}
+                            </Text>
+                            {isSelected ? (
+                              <Text style={styles.pickerCheck}>✓</Text>
+                            ) : null}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
                 </View>
-              </View>
-            </Modal>
+              </Modal>
+            ) : null}
           </View>
         );
       }}
@@ -218,7 +259,14 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     padding: 24,
     paddingBottom: 36,
-    maxHeight: '70%',
+  },
+  optionList: { flex: 1 },
+  closeButton: { alignSelf: 'flex-end', padding: 12, marginBottom: 4 },
+  closeText: { color: colors.primary.main, fontWeight: '600' },
+  emptyText: {
+    color: colors.neutral[500],
+    paddingVertical: 20,
+    textAlign: 'center',
   },
   pickerOption: {
     flexDirection: 'row',
