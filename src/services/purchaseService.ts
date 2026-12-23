@@ -1,10 +1,9 @@
+import { saveInventoryDocument } from './inventoryDocumentService';
 import {
   collection,
   addDoc,
   getDocs,
-  deleteDoc,
   doc,
-  updateDoc,
   Timestamp,
   query,
   orderBy,
@@ -33,19 +32,15 @@ export const purchaseService = {
   async add(
     purchase: Omit<Purchase, 'id' | 'createdAt'>,
   ): Promise<string> {
-    const docRef = await addDoc(collection(db, PURCHASES_COLLECTION), {
-      ...purchase,
-      createdAt: Timestamp.now(),
-    });
-    return docRef.id;
+    const ref = doc(collection(db, PURCHASES_COLLECTION));
+    await saveInventoryDocument('purchases', ref.id, purchase, true);
+    return ref.id;
   },
-
   async update(id: string, data: Partial<Purchase>): Promise<void> {
-    await updateDoc(doc(db, PURCHASES_COLLECTION, id), data);
+    await saveInventoryDocument('purchases', id, data);
   },
-
   async delete(id: string): Promise<void> {
-    await deleteDoc(doc(db, PURCHASES_COLLECTION, id));
+    await saveInventoryDocument('purchases', id, null);
   },
 
   // ─── ÖDEMELEr ────────────────────────────────────────────────

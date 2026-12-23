@@ -511,7 +511,9 @@ export default function HomeScreen() {
       0,
     );
     const totalExpenses = expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
-    const totalProfit = totalRevenue - totalPurchases - totalExpenses;
+    const costOfSales = sales.reduce((sum, sale) => sum + sale.items.reduce(
+      (cost, item) => cost + (Number(item.quantity ?? item.soldQuantity) + Number(item.gift || 0)) * Number(item.unitCost || 0), 0), 0);
+    const totalProfit = totalRevenue - costOfSales - totalExpenses;
 
     const mainUserCash = cashTransactions.filter(
       t => t.userId === MAIN_USER_ID,

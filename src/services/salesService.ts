@@ -1,10 +1,8 @@
+import { saveInventoryDocument } from './inventoryDocumentService';
 import {
   collection,
-  addDoc,
   getDocs,
-  deleteDoc,
   doc,
-  updateDoc,
   Timestamp,
   query,
   orderBy,
@@ -51,23 +49,15 @@ export const salesService = {
   },
 
   async add(sale: Omit<Sale, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
-    const docRef = await addDoc(collection(db, COLLECTION_NAME), {
-      ...sale,
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now(),
-    });
-    return docRef.id;
+    const ref = doc(collection(db, COLLECTION_NAME));
+    await saveInventoryDocument('sales', ref.id, sale, true);
+    return ref.id;
   },
-
   async update(id: string, data: Partial<Sale>): Promise<void> {
-    await updateDoc(doc(db, COLLECTION_NAME, id), {
-      ...data,
-      updatedAt: Timestamp.now(),
-    });
+    await saveInventoryDocument('sales', id, data);
   },
-
   async delete(id: string): Promise<void> {
-    await deleteDoc(doc(db, COLLECTION_NAME, id));
+    await saveInventoryDocument('sales', id, null);
   },
 
   // ─── TAHSİLATLAR ─────────────────────────────────────────────
