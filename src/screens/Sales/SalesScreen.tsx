@@ -581,7 +581,7 @@ export default function SalesScreen() {
         type: 'dialog',
         variant: 'error',
         title: 'Hata',
-        message: 'Satış kaydedilirken hata oluştu',
+        message: err instanceof Error ? err.message : 'Satış kaydedilirken hata oluştu',
         buttonTitle: 'Tamam',
       });
     } finally {

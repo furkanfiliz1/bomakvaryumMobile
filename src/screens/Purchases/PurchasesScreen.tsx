@@ -595,7 +595,7 @@ export default function PurchasesScreen() {
         type: 'dialog',
         variant: 'error',
         title: 'Hata',
-        message: 'Alış kaydedilirken hata oluştu',
+        message: err instanceof Error ? err.message : 'Alış kaydedilirken hata oluştu',
         buttonTitle: 'Tamam',
       });
     } finally {
