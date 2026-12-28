@@ -1,4 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from "react";
+import { Btn, Dialog, Field, Choice, ui } from "../../v2/mobile/ui";
+import { grades, gradeLabel } from "../../v2/utils/partitions";
+import { parseNumber, errorMessage } from "../../v2/mobile/model";
 import {
   View,
   Text,
@@ -9,34 +12,39 @@ import {
   SafeAreaView,
   RefreshControl,
   TextInput,
-} from 'react-native';
-import { useForm } from 'react-hook-form';
-import { yupResolver } from '@hookform/resolvers/yup';
-import Icon from '../../components/Icon';
-import BottomSheet from '../../components/BottomSheet';
-import FilterSheet, { FilterButton } from '../../components/FilterSheet';
-import { SkeletonList } from '../../components/Skeleton';
-import { Form } from '../../components/Form';
-import { useCrud } from '../../hooks/useCrud';
-import { fishService } from '../../services/fishService';
-import { Fish, FishCategory, FishSize } from '../../types/fish';
-import { colors } from '../../theme/colors';
-import { spacing } from '../../theme/spacing';
-import { shadows } from '../../theme/shadows';
-import { borderRadius } from '../../theme/borderRadius';
+} from "react-native";
+import { useForm } from "react-hook-form";
+import { yupResolver } from "@hookform/resolvers/yup";
+import Icon from "../../components/Icon";
+import BottomSheet from "../../components/BottomSheet";
+import FilterSheet, { FilterButton } from "../../components/FilterSheet";
+import { SkeletonList } from "../../components/Skeleton";
+import { Form } from "../../components/Form";
+import { useCrud } from "../../hooks/useCrud";
+import { fishService } from "../../services/fishService";
+import { Fish, FishCategory, FishSize } from "../../types/fish";
+import { colors } from "../../theme/colors";
+import { spacing } from "../../theme/spacing";
+import { shadows } from "../../theme/shadows";
+import { borderRadius } from "../../theme/borderRadius";
 import {
   createFishSpeciesSchema,
   FishSpeciesFormValues,
-} from './fishSpecies.schema';
+} from "./fishSpecies.schema";
 
 export default function FishSpeciesScreen() {
+  const [priceFish, setPriceFish] = useState<Fish>();
+  const [grade, setGrade] = useState("Satış");
+  const [price, setPrice] = useState("");
+  const [priceError, setPriceError] = useState("");
+  const [priceBusy, setPriceBusy] = useState(false);
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
   // Draft filters (inside sheet)
-  const [draftName, setDraftName] = useState('');
-  const [draftCategoryId, setDraftCategoryId] = useState('');
+  const [draftName, setDraftName] = useState("");
+  const [draftCategoryId, setDraftCategoryId] = useState("");
   // Applied filters
-  const [appliedName, setAppliedName] = useState('');
-  const [appliedCategoryId, setAppliedCategoryId] = useState('');
+  const [appliedName, setAppliedName] = useState("");
+  const [appliedCategoryId, setAppliedCategoryId] = useState("");
 
   const activeFilterCount =
     (appliedName.trim() ? 1 : 0) + (appliedCategoryId ? 1 : 0);
@@ -59,12 +67,12 @@ export default function FishSpeciesScreen() {
   } = useCrud<Fish>({
     fetchFn: fishService.getAllFishes,
     auxiliaryFetchFn: fishService.getAllCategories,
-    addFn: values => fishService.addFish(values as unknown as Fish),
+    addFn: (values) => fishService.addFish(values as unknown as Fish),
     updateFn: (id, values) =>
       fishService.updateFish(id, values as unknown as Partial<Fish>),
     deleteFn: fishService.deleteFish,
-    entityName: 'Balık türü',
-    filterFn: item => {
+    entityName: "Balık türü",
+    filterFn: (item) => {
       const nameMatch =
         !appliedName.trim() ||
         item.name.toLowerCase().includes(appliedName.trim().toLowerCase());
@@ -87,7 +95,7 @@ export default function FishSpeciesScreen() {
 
   const form = useForm<FishSpeciesFormValues>({
     resolver: yupResolver(schema),
-    defaultValues: { name: '', categoryId: '' },
+    defaultValues: { name: "", categoryId: "" },
   });
 
   useEffect(() => {
@@ -99,10 +107,10 @@ export default function FishSpeciesScreen() {
     setAppliedCategoryId(draftCategoryId);
   };
   const handleClearFilter = () => {
-    setDraftName('');
-    setDraftCategoryId('');
-    setAppliedName('');
-    setAppliedCategoryId('');
+    setDraftName("");
+    setDraftCategoryId("");
+    setAppliedName("");
+    setAppliedCategoryId("");
   };
   const openFilterSheet = () => {
     setDraftName(appliedName);
@@ -111,10 +119,10 @@ export default function FishSpeciesScreen() {
   };
 
   const getCategoryName = (id: string) =>
-    categories.find(c => c.id === id)?.name || 'Bilinmiyor';
+    categories.find((c) => c.id === id)?.name || "Bilinmiyor";
 
   const onOpenAdd = () => {
-    form.reset({ name: '', categoryId: categories[0]?.id || '' });
+    form.reset({ name: "", categoryId: categories[0]?.id || "" });
     openAdd();
   };
 
@@ -124,7 +132,7 @@ export default function FishSpeciesScreen() {
   };
 
   const onSave = form.handleSubmit(async (values: FishSpeciesFormValues) => {
-    await handleSave(values as unknown as Record<string, unknown>, v => ({
+    await handleSave(values as unknown as Record<string, unknown>, (v) => ({
       ...v,
       name: (v.name as string).trim(),
       categoryName: getCategoryName(v.categoryId as string),
@@ -140,7 +148,7 @@ export default function FishSpeciesScreen() {
         <Text style={styles.cardMeta}>{getCategoryName(item.categoryId)}</Text>
         {(item.availableSizes ?? []).length > 0 && (
           <View style={styles.cardBadges}>
-            {(item.availableSizes as FishSize[]).map(s => (
+            {(item.availableSizes as FishSize[]).map((s) => (
               <View key={s} style={styles.badge}>
                 <Text style={styles.badgeText}>{s}</Text>
               </View>
@@ -151,6 +159,18 @@ export default function FishSpeciesScreen() {
       <View style={styles.cardActions}>
         <TouchableOpacity
           style={[styles.actionBtn, styles.editBtn]}
+          accessibilityLabel="Boy fiyatları"
+          onPress={() => {
+            setPriceFish(item);
+            setGrade("Satış");
+            setPrice(String(item.gradePrices?.["Satış"] ?? ""));
+            setPriceError("");
+          }}
+        >
+          <Icon name="dollar-sign" size={16} color={colors.primary.main} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.editBtn]}
           onPress={() => onOpenEdit(item)}
           activeOpacity={0.7}
         >
@@ -158,7 +178,7 @@ export default function FishSpeciesScreen() {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.actionBtn, styles.deleteBtn]}
-          onPress={() => handleDelete(item, i => i.name as string)}
+          onPress={() => handleDelete(item, (i) => i.name as string)}
           activeOpacity={0.7}
         >
           <Icon name="trash-2" size={16} color={colors.error[700]} />
@@ -196,7 +216,7 @@ export default function FishSpeciesScreen() {
       ) : (
         <FlatList
           data={filteredData}
-          keyExtractor={item => item.id!}
+          keyExtractor={(item) => item.id!}
           renderItem={renderItem}
           contentContainerStyle={styles.list}
           keyboardDismissMode="on-drag"
@@ -213,8 +233,8 @@ export default function FishSpeciesScreen() {
               <Icon name="list" size={48} color={colors.neutral[400]} />
               <Text style={styles.emptyText}>
                 {activeFilterCount > 0
-                  ? 'Sonuç bulunamadı'
-                  : 'Henüz balık türü yok'}
+                  ? "Sonuç bulunamadı"
+                  : "Henüz balık türü yok"}
               </Text>
             </View>
           }
@@ -248,7 +268,7 @@ export default function FishSpeciesScreen() {
                 styles.selectOption,
                 !draftCategoryId && styles.selectOptionActive,
               ]}
-              onPress={() => setDraftCategoryId('')}
+              onPress={() => setDraftCategoryId("")}
               activeOpacity={0.7}
             >
               <Text
@@ -260,14 +280,14 @@ export default function FishSpeciesScreen() {
                 Tümü
               </Text>
             </TouchableOpacity>
-            {categories.map(cat => (
+            {categories.map((cat) => (
               <TouchableOpacity
                 key={cat.id}
                 style={[
                   styles.selectOption,
                   draftCategoryId === cat.id && styles.selectOptionActive,
                 ]}
-                onPress={() => setDraftCategoryId(cat.id ?? '')}
+                onPress={() => setDraftCategoryId(cat.id ?? "")}
                 activeOpacity={0.7}
               >
                 <Text
@@ -288,7 +308,7 @@ export default function FishSpeciesScreen() {
       <BottomSheet
         visible={modalVisible}
         onClose={closeModal}
-        title={editingItem ? 'Balık Türü Düzenle' : 'Yeni Balık Türü'}
+        title={editingItem ? "Balık Türü Düzenle" : "Yeni Balık Türü"}
       >
         <Form form={form} schema={schema} />
 
@@ -310,12 +330,57 @@ export default function FishSpeciesScreen() {
               <ActivityIndicator size="small" color={colors.common.white} />
             ) : (
               <Text style={styles.saveBtnText}>
-                {editingItem ? 'Güncelle' : 'Kaydet'}
+                {editingItem ? "Güncelle" : "Kaydet"}
               </Text>
             )}
           </TouchableOpacity>
         </View>
       </BottomSheet>
+      {priceFish && (
+        <Dialog
+          title={priceFish.name + " · Boy fiyatları"}
+          busy={priceBusy}
+          onClose={() => setPriceFish(undefined)}
+        >
+          <Choice
+            label="Boy"
+            value={grade}
+            options={grades.map((g) => ({ id: g, name: gradeLabel(g) }))}
+            onChange={(g) => {
+              setGrade(g);
+              setPrice(String(priceFish.gradePrices?.[g] ?? ""));
+            }}
+          />
+          <Field
+            label="Birim satış fiyatı"
+            value={price}
+            onChangeText={setPrice}
+            keyboardType="decimal-pad"
+          />
+          {!!priceError && <Text style={ui.error}>{priceError}</Text>}
+          <Btn
+            label="Kaydet"
+            disabled={priceBusy}
+            onPress={async () => {
+              if (!priceFish.id) return;
+              setPriceBusy(true);
+              try {
+                await fishService.updateGradePrice(
+                  priceFish.id,
+                  grade,
+                  parseNumber(price),
+                );
+                setPriceFish(undefined);
+                await load();
+              } catch (e) {
+                setPriceError(errorMessage(e));
+              } finally {
+                setPriceBusy(false);
+              }
+            }}
+          />
+        </Dialog>
+      )}
     </SafeAreaView>
   );
 }
@@ -330,9 +395,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.grey[100],
   },
   headerBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     backgroundColor: colors.common.white,
@@ -342,11 +407,11 @@ const styles = StyleSheet.create({
   headerCount: {
     fontSize: 13,
     color: colors.neutral[500],
-    fontWeight: '500',
+    fontWeight: "500",
   },
   headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: spacing.sm,
   },
   addButton: {
@@ -356,13 +421,13 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.md,
   },
   addButtonInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: spacing.sm - 2,
   },
   addButtonText: {
     color: colors.common.white,
-    fontWeight: '600',
+    fontWeight: "600",
     fontSize: 14,
   },
   filterField: {
@@ -370,7 +435,7 @@ const styles = StyleSheet.create({
   },
   filterLabel: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: "600",
     color: colors.neutral[700],
     marginBottom: spacing.xs,
   },
@@ -385,8 +450,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.common.white,
   },
   selectList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: spacing.sm - 2,
   },
   selectOption: {
@@ -403,12 +468,12 @@ const styles = StyleSheet.create({
   },
   selectOptionText: {
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: "500",
     color: colors.neutral[700],
   },
   selectOptionTextActive: {
     color: colors.primary.main,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   list: {
     padding: spacing.md,
@@ -417,8 +482,8 @@ const styles = StyleSheet.create({
     height: spacing.sm,
   },
   card: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    alignItems: "flex-start",
     backgroundColor: colors.common.white,
     borderRadius: borderRadius.xl,
     padding: spacing.md,
@@ -429,7 +494,7 @@ const styles = StyleSheet.create({
   },
   cardName: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: "600",
     color: colors.dark[900],
   },
   cardMeta: {
@@ -439,8 +504,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm - 2,
   },
   cardBadges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: spacing.xs,
   },
   badge: {
@@ -451,11 +516,11 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: "500",
     color: colors.dark[800],
   },
   cardActions: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: spacing.sm - 2,
     marginLeft: spacing.sm,
   },
@@ -463,8 +528,8 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: borderRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   editBtn: {
     backgroundColor: colors.primary[200],
@@ -473,7 +538,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.error[200],
   },
   empty: {
-    alignItems: 'center',
+    alignItems: "center",
     marginTop: 80,
     gap: spacing.md,
   },
@@ -482,7 +547,7 @@ const styles = StyleSheet.create({
     color: colors.neutral[500],
   },
   modalButtons: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: spacing.lg - 6,
     marginTop: spacing.sm,
   },
@@ -490,14 +555,14 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 13,
     borderRadius: borderRadius.lg,
-    alignItems: 'center',
+    alignItems: "center",
   },
   cancelBtn: {
     backgroundColor: colors.grey[200],
   },
   cancelBtnText: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: "600",
     color: colors.dark[700],
   },
   saveBtn: {
@@ -505,7 +570,7 @@ const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: "600",
     color: colors.common.white,
   },
 });

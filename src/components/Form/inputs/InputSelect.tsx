@@ -3,7 +3,7 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Modal,
+  TextInput,
   ScrollView,
   StyleSheet,
 } from 'react-native';
@@ -26,6 +26,7 @@ export default function InputSelect(props: IInputSelect) {
   } = props;
 
   const [pickerVisible, setPickerVisible] = useState(false);
+  const [search, setSearch] = useState('');
 
   if (!visible) return null;
 
@@ -47,7 +48,7 @@ export default function InputSelect(props: IInputSelect) {
       name={name}
       control={form.control}
       render={({ field: { onChange, value }, fieldState: { error } }) => {
-        const selectedOption = options.find(o => getValue(o) === value);
+        const selectedOption = options.find((o) => getValue(o) === value);
         const displayLabel = selectedOption
           ? getLabel(selectedOption)
           : defaultTitle;
@@ -65,7 +66,8 @@ export default function InputSelect(props: IInputSelect) {
               ]}
               onPress={() => {
                 if (!readonly && !disabled) {
-                  setPickerVisible(true);
+                  setSearch('');
+                  setPickerVisible((v) => !v);
                 }
               }}
               activeOpacity={0.7}
@@ -85,27 +87,27 @@ export default function InputSelect(props: IInputSelect) {
               <Text style={styles.errorText}>{error.message}</Text>
             ) : null}
 
-            <Modal
-              visible={pickerVisible}
-              animationType="slide"
-              transparent
-              onRequestClose={() => setPickerVisible(false)}
-            >
-              <View style={styles.modalOverlay}>
-                <TouchableOpacity
-                  style={StyleSheet.absoluteFillObject}
-                  activeOpacity={1}
-                  onPress={() => setPickerVisible(false)}
+            {pickerVisible && !readonly && !disabled && (
+              <View style={styles.pickerSheet}>
+                <TextInput
+                  style={styles.search}
+                  placeholder="Ara..."
+                  value={search}
+                  onChangeText={setSearch}
                 />
-                <View style={styles.pickerSheet}>
-                  <View style={styles.pickerHandle} />
-                  {label ? (
-                    <Text style={styles.pickerTitle}>{label} Seç</Text>
-                  ) : null}
-                  <ScrollView showsVerticalScrollIndicator={false}>
-                    {options.map((option, index) => {
+                <ScrollView
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  style={{ maxHeight: 190 }}
+                >
+                  {options
+                    .filter((o) =>
+                      getLabel(o)
+                        .toLocaleLowerCase('tr')
+                        .includes(search.toLocaleLowerCase('tr')),
+                    )
+                    .map((option, index) => {
                       const optValue = getValue(option);
-                      const optLabel = getLabel(option);
                       const isSelected = optValue === value;
                       return (
                         <TouchableOpacity
@@ -118,7 +120,6 @@ export default function InputSelect(props: IInputSelect) {
                             onChange(optValue);
                             setPickerVisible(false);
                           }}
-                          activeOpacity={0.7}
                         >
                           <Text
                             style={[
@@ -126,18 +127,20 @@ export default function InputSelect(props: IInputSelect) {
                               isSelected && styles.pickerOptionTextActive,
                             ]}
                           >
-                            {optLabel}
+                            {getLabel(option)}
                           </Text>
-                          {isSelected ? (
+                          {isSelected && (
                             <Text style={styles.pickerCheck}>✓</Text>
-                          ) : null}
+                          )}
                         </TouchableOpacity>
                       );
                     })}
-                  </ScrollView>
-                </View>
+                </ScrollView>
+                <TouchableOpacity onPress={() => setPickerVisible(false)}>
+                  <Text style={styles.pickerCheck}>Kapat</Text>
+                </TouchableOpacity>
               </View>
-            </Modal>
+            )}
           </View>
         );
       }}
@@ -214,11 +217,18 @@ const styles = StyleSheet.create({
   },
   pickerSheet: {
     backgroundColor: colors.common.white,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 24,
-    paddingBottom: 36,
-    maxHeight: '70%',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.grey.A300,
+    padding: 8,
+    marginTop: 4,
+  },
+  search: {
+    borderWidth: 1,
+    borderColor: colors.grey.A300,
+    borderRadius: 8,
+    padding: 8,
+    color: colors.dark[900],
   },
   pickerOption: {
     flexDirection: 'row',
@@ -230,8 +240,7 @@ const styles = StyleSheet.create({
   },
   pickerOptionActive: {
     backgroundColor: colors.primary[200],
-    marginHorizontal: -24,
-    paddingHorizontal: 24,
+    paddingHorizontal: 8,
   },
   pickerOptionText: {
     fontSize: 15,

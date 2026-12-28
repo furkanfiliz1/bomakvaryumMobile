@@ -1,8 +1,8 @@
+import { deleteRecords } from '../v2/services/deleteService';
 import {
   collection,
   addDoc,
   getDocs,
-  deleteDoc,
   doc,
   updateDoc,
   Timestamp,
@@ -21,7 +21,7 @@ export const supplierService = {
     const querySnapshot = await getDocs(q);
 
     const suppliers: Supplier[] = [];
-    querySnapshot.forEach(docSnap => {
+    querySnapshot.forEach((docSnap) => {
       const data = docSnap.data();
       suppliers.push({
         id: docSnap.id,
@@ -39,7 +39,9 @@ export const supplierService = {
   },
 
   // Tedarikçi Ekleme
-  async add(supplier: Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
+  async add(
+    supplier: Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>,
+  ): Promise<string> {
     const docRef = await addDoc(collection(db, COLLECTION_NAME), {
       ...supplier,
       createdAt: Timestamp.now(),
@@ -49,7 +51,10 @@ export const supplierService = {
   },
 
   // Tedarikçi Güncelleme
-  async update(id: string, data: Partial<Omit<Supplier, 'id' | 'createdAt'>>): Promise<void> {
+  async update(
+    id: string,
+    data: Partial<Omit<Supplier, 'id' | 'createdAt'>>,
+  ): Promise<void> {
     const docRef = doc(db, COLLECTION_NAME, id);
     await updateDoc(docRef, {
       ...data,
@@ -59,7 +64,7 @@ export const supplierService = {
 
   // Tedarikçi Silme
   async delete(id: string): Promise<void> {
-    const docRef = doc(db, COLLECTION_NAME, id);
-    await deleteDoc(docRef);
+    const failed = await deleteRecords('supplier', [id]);
+    if (failed.has(id)) throw Error(failed.get(id));
   },
 };

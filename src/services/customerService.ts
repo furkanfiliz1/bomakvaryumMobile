@@ -1,8 +1,8 @@
+import { deleteRecords } from '../v2/services/deleteService';
 import {
   collection,
   addDoc,
   getDocs,
-  deleteDoc,
   doc,
   updateDoc,
   Timestamp,
@@ -17,11 +17,14 @@ const COLLECTION_NAME = 'customers';
 export const customerService = {
   // Tüm Müşterileri Getirme
   async getAll(): Promise<Customer[]> {
-    const q = query(collection(db, COLLECTION_NAME), orderBy('createdAt', 'desc'));
+    const q = query(
+      collection(db, COLLECTION_NAME),
+      orderBy('createdAt', 'desc'),
+    );
     const querySnapshot = await getDocs(q);
 
     const customers: Customer[] = [];
-    querySnapshot.forEach(docSnap => {
+    querySnapshot.forEach((docSnap) => {
       const data = docSnap.data();
       customers.push({
         id: docSnap.id,
@@ -39,7 +42,9 @@ export const customerService = {
   },
 
   // Müşteri Ekleme
-  async add(customer: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
+  async add(
+    customer: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'>,
+  ): Promise<string> {
     const docRef = await addDoc(collection(db, COLLECTION_NAME), {
       ...customer,
       createdAt: Timestamp.now(),
@@ -49,7 +54,10 @@ export const customerService = {
   },
 
   // Müşteri Güncelleme
-  async update(id: string, data: Partial<Omit<Customer, 'id' | 'createdAt'>>): Promise<void> {
+  async update(
+    id: string,
+    data: Partial<Omit<Customer, 'id' | 'createdAt'>>,
+  ): Promise<void> {
     const docRef = doc(db, COLLECTION_NAME, id);
     await updateDoc(docRef, {
       ...data,
@@ -59,7 +67,7 @@ export const customerService = {
 
   // Müşteri Silme
   async delete(id: string): Promise<void> {
-    const docRef = doc(db, COLLECTION_NAME, id);
-    await deleteDoc(docRef);
+    const failed = await deleteRecords('customer', [id]);
+    if (failed.has(id)) throw Error(failed.get(id));
   },
 };

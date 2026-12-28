@@ -68,3 +68,13 @@ iOS gerçek cihaz ve selectbox regresyonu ayrı test edilecek. Android debug dı
 - Satış için satılabilir stok bulunan bölüm, stok eklemek için aktif bölüm seçilir. Gider/alış mevcut V2 formlarını doğrudan açar. Tahsilat, yumurta, yavru ve yerleşim doğru ekranlarına yönlenir.
 - Net/tahmini/belirsiz stok ayrı; yumurta kayıtları tekilleştirilir. Dönem farkı satış eksi alış/giderdir, muhasebesel net kâr değildir. Tahsilat satış kimliğine göre hesaplanır, bakiye tüm dönemlere aittir. Tür bazında ciroda satış indirimi dağıtılır.
 - iOS ve Android'de görünüm, küçük ekran, dönem seçimi, hızlı geçişler ve modal form testi beklenir.
+
+## Mobil klasik arayüz / web iş akışları — 2026-12-28
+
+- Ana sayfada özgün mobil kart, ikonlu hızlı işlem ve beş sekmeli alt menü düzeni geri getirildi; web mavi paleti ve dönem seçimi korundu.
+- Diğer menüsü tekrar iki sütunlu; müşteriler, tedarikçiler, balık kategorileri/türleri, boy fiyatları, gider kategorileri, tahsilat, alış, kasa, raporlar, tank/yerleşim, üretim ve iş takibi erişilebilir.
+- Eski seçici bileşenindeki ikinci modal kaldırıldı; aramalı, sayfa içi seçenekler kullanılıyor. iPhone 12'de doğrulama gerekli.
+- Güncel stok listesi kategori yerine oda/tür/boy/sayım/satış filtreleri ve stok işlem kısayolları ile ayrı sekmede. Tank seçimi fiziksel planla aynı kaynak; stok taşıma birden çok hedefe dağıtılabilir.
+- Finans ekranlarına satış, alış ve gider düzenleme/iptal, tahsilat detayı ve geçmişi, manuel kasa hareketleri eklendi. Çift düzenleme, deneme, eş değişimi ve kapatma servisleri bağlandı. Alış maliyeti üretim maliyeti olarak sunulmaz.
+- Kullanıcı ekranı şifre göstermeyen salt okunur liste; hesap yönetimi Firebase Auth üzerinden yapılır. Eski yönetim servisleri korumalı silme kullanır.
+- Web ile tam eşitlik henüz sağlanmadı: gerçek 3D motoru, yerleşim editörü, çok kaynaklı stok birleştirme, gelişmiş yavru işlemlerinin tümü, satış düzenlemede yeni satır ekleme, rapor dışa aktarımı ve native cihaz doğrulaması açık.

@@ -10,7 +10,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, spacing, typography } from '../../theme';
+import { colors, spacing, typography, shadows } from '../../theme';
 export const ui = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
   body: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
@@ -23,8 +23,7 @@ export const ui = StyleSheet.create({
     padding: spacing.md,
     borderRadius: 12,
     backgroundColor: colors.common.white,
-    borderWidth: 1,
-    borderColor: colors.grey[300],
+    ...shadows.card,
     gap: spacing.sm,
   },
   row: {
@@ -45,7 +44,7 @@ export const ui = StyleSheet.create({
     borderRadius: 8,
     minHeight: 44,
     justifyContent: 'center',
-    backgroundColor: colors.secondary.main,
+    backgroundColor: colors.primary.main,
   },
   btnAlt: { backgroundColor: colors.primary[200] },
   btnText: {
@@ -53,7 +52,7 @@ export const ui = StyleSheet.create({
     color: colors.common.white,
     textAlign: 'center',
   },
-  altText: { color: colors.secondary.main },
+  altText: { color: colors.primary.main },
   disabled: { opacity: 0.45 },
   input: {
     borderWidth: 1,

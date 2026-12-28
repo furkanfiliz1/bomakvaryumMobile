@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, StyleSheet } from 'react-native';
+import type { NavigatorScreenParams } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { signOut } from 'firebase/auth';
@@ -7,16 +8,12 @@ import { getTestAuth } from '../config/firebase';
 import Icon from '../components/Icon';
 import { colors } from '../theme';
 import { DataProvider, useDataV2, operationId } from '../v2/mobile/data';
-import {
-  FinanceScreen,
-  ProductionScreen,
-  SalesScreen,
-} from '../v2/mobile/BusinessScreens';
-import { Dashboard } from '../v2/mobile/DashboardScreen';
-import { TanksScreen, type AddToCart } from '../v2/mobile/InventoryScreens';
-import { PurchasesScreen, CashScreen } from '../v2/mobile/FinanceForms';
-import { LayoutScreen } from '../v2/mobile/LayoutScreen';
-import { Btn, Card, Page, ui } from '../v2/mobile/ui';
+import { FinanceScreen, SalesScreen } from '../v2/mobile/BusinessScreens';
+import { ClassicHome } from '../v2/mobile/ClassicHome';
+import { MoreNavigator, type MoreRoutes } from '../v2/mobile/MoreNavigator';
+import { StocksScreen } from '../v2/mobile/StocksScreen';
+import type { AddToCart } from '../v2/mobile/InventoryScreens';
+import { Btn, Page, ui } from '../v2/mobile/ui';
 import {
   emptyCart,
   restoreCart,
@@ -28,97 +25,23 @@ import { errorMessage } from '../v2/mobile/model';
 
 type Tabs = {
   Home: undefined;
-  Tanks:
-    | {
-        filter?: 'all' | 'count' | 'grade';
-        intent?: 'sell' | 'entry';
-        request?: number;
-      }
-    | undefined;
-  Production: { mode?: 'pairs' | 'fry'; request?: number } | undefined;
   Sales: undefined;
-  More: { screen?: MoreMode; request?: number } | undefined;
+  Expenses: undefined;
+  TankStocks:
+    | { filter?: 'all' | 'count' | 'grade' | 'sell'; request?: number }
+    | undefined;
+  More: NavigatorScreenParams<MoreRoutes> | undefined;
 };
-type MoreMode =
-  | 'menu'
-  | 'finance'
-  | 'expenses'
-  | 'layout'
-  | 'purchases'
-  | 'cash';
 const Tab = createBottomTabNavigator<Tabs>();
-function More({
-  screen,
-  addToCart,
-  request,
-}: {
-  screen?: MoreMode;
-  request?: number;
-  addToCart: AddToCart;
-}) {
-  const [mode, setMode] = useState<MoreMode>(screen || 'menu');
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (screen) setMode(screen);
-  }, [screen, request]);
-  if (mode === 'finance' || mode === 'expenses')
-    return (
-      <View style={ui.page}>
-        <Btn label="Geri" alt onPress={() => setMode('menu')} />
-        <FinanceScreen
-          key={mode}
-          initialMode={mode === 'expenses' ? 'expenses' : 'collections'}
-        />
-      </View>
-    );
-  if (mode === 'purchases')
-    return (
-      <View style={ui.page}>
-        <Btn label="Geri" alt onPress={() => setMode('menu')} />
-        <PurchasesScreen />
-      </View>
-    );
-  if (mode === 'cash')
-    return (
-      <View style={ui.page}>
-        <Btn label="Geri" alt onPress={() => setMode('menu')} />
-        <CashScreen />
-      </View>
-    );
-  if (mode === 'layout')
-    return (
-      <View style={ui.page}>
-        <Btn label="Geri" alt onPress={() => setMode('menu')} />
-        <LayoutScreen addToCart={addToCart} />
-      </View>
-    );
+function TabIcon({ icon, focused }: { icon: string; focused: boolean }) {
   return (
-    <Page>
-      <Btn label="2D / 3D yerleşim" onPress={() => setMode('layout')} />
-      <Btn
-        label="Tahsilat ve giderler"
-        alt
-        onPress={() => setMode('finance')}
+    <View style={[styles.iconWrapper, focused && styles.iconWrapperFocused]}>
+      <Icon
+        name={icon}
+        size={20}
+        color={focused ? colors.primary.main : colors.neutral[500]}
       />
-      <Btn label="Alışlar" alt onPress={() => setMode('purchases')} />
-      <Btn label="Kasa" alt onPress={() => setMode('cash')} />
-      <Card>
-        <Text style={ui.label}>Test ortamı</Text>
-        <Text style={ui.muted}>bomakvaryum-test</Text>
-        <Btn
-          label="Çıkış yap"
-          alt
-          onPress={async () => {
-            try {
-              await signOut(getTestAuth());
-            } catch (e) {
-              setError(errorMessage(e));
-            }
-          }}
-        />
-        {error !== '' && <Text style={ui.error}>{error}</Text>}
-      </Card>
-    </Page>
+    </View>
   );
 }
 function Shell() {
@@ -196,125 +119,125 @@ function Shell() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerStyle: { backgroundColor: colors.common.white },
-        headerTintColor: colors.secondary.main,
-        tabBarActiveTintColor: colors.secondary.main,
-        tabBarInactiveTintColor: colors.neutral[700],
-        tabBarIcon: ({ color, size }) => (
-          <Icon
-            name={
+        headerTintColor: colors.dark[900],
+        headerTitleStyle: { fontWeight: '600', fontSize: 16 },
+        tabBarStyle: styles.tabBar,
+        tabBarActiveTintColor: colors.primary.main,
+        tabBarInactiveTintColor: colors.neutral[500],
+        tabBarLabelStyle: styles.tabLabel,
+        tabBarIcon: ({ focused }) => (
+          <TabIcon
+            focused={focused}
+            icon={
               {
                 Home: 'home',
-                Tanks: 'database',
-                Production: 'layers',
                 Sales: 'shopping-cart',
+                Expenses: 'credit-card',
+                TankStocks: 'package',
                 More: 'menu',
               }[route.name]
             }
-            color={color}
-            size={size}
           />
         ),
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
       })}
     >
-      <Tab.Screen name="Home" options={{ title: 'Özet', headerShown: false }}>
+      <Tab.Screen
+        name="Home"
+        options={{ title: 'Ana Sayfa', headerShown: false }}
+      >
         {({ navigation }) => (
-          <Dashboard
-            go={(tab) => {
+          <ClassicHome
+            go={(target) => {
               const request = ++navRequest.current;
-              if (
-                tab === 'Collections' ||
-                tab === 'Expenses' ||
-                tab === 'Purchases' ||
-                tab === 'Cash' ||
-                tab === 'Layout'
-              ) {
-                const screen: MoreMode =
-                  tab === 'Collections'
-                    ? 'finance'
-                    : tab === 'Expenses'
-                      ? 'expenses'
-                      : tab === 'Purchases'
-                        ? 'purchases'
-                        : tab === 'Cash'
-                          ? 'cash'
-                          : 'layout';
-                navigation.navigate('More', { screen, request });
-              } else if (
-                tab === 'Count' ||
-                tab === 'Grade' ||
-                tab === 'Tanks' ||
-                tab === 'Sell' ||
-                tab === 'StockEntry'
-              ) {
-                navigation.navigate('Tanks', {
-                  intent:
-                    tab === 'Sell'
-                      ? 'sell'
-                      : tab === 'StockEntry'
-                        ? 'entry'
-                        : undefined,
+              if (target === 'Sales') navigation.navigate('Sales');
+              else if (target === 'Expenses') navigation.navigate('Expenses');
+              else if (
+                target === 'Sell' ||
+                target === 'Count' ||
+                target === 'Grade'
+              )
+                navigation.navigate('TankStocks', {
                   filter:
-                    tab === 'Count'
-                      ? 'count'
-                      : tab === 'Grade'
-                        ? 'grade'
-                        : 'all',
+                    target === 'Sell'
+                      ? 'sell'
+                      : target === 'Count'
+                        ? 'count'
+                        : 'grade',
                   request,
                 });
-              } else if (tab === 'Production' || tab === 'Fry') {
-                navigation.navigate('Production', {
-                  mode: tab === 'Fry' ? 'fry' : 'pairs',
-                  request,
+              else if (target === 'Tanks' || target === 'StockEntry')
+                navigation.navigate('More', {
+                  screen: 'Tanks',
+                  params: {
+                    intent: target === 'StockEntry' ? 'entry' : undefined,
+                    request,
+                  },
+                  initial: false,
                 });
-              } else navigation.navigate('Sales');
+              else if (target === 'Production')
+                navigation.navigate('More', {
+                  screen: 'Pairs',
+                  initial: false,
+                });
+              else if (target === 'Fry')
+                navigation.navigate('More', { screen: 'Fry', initial: false });
+              else if (
+                target === 'Collections' ||
+                target === 'Purchases' ||
+                target === 'Cash' ||
+                target === 'Layout' ||
+                target === 'Reports' ||
+                target === 'Tasks'
+              )
+                navigation.navigate('More', { screen: target, initial: false });
             }}
-          />
-        )}
-      </Tab.Screen>
-      <Tab.Screen name="Tanks" options={{ title: 'Tanklar' }}>
-        {({ route }) => (
-          <TanksScreen
-            key={route.params?.request || route.params?.filter || 'all'}
-            initialFilter={route.params?.filter}
-            intent={route.params?.intent}
-            addToCart={addToCart}
-          />
-        )}
-      </Tab.Screen>
-      <Tab.Screen name="Production" options={{ title: 'Üretim' }}>
-        {({ route }) => (
-          <ProductionScreen
-            key={route.params?.request || 0}
-            initialMode={route.params?.mode}
           />
         )}
       </Tab.Screen>
       <Tab.Screen
         name="Sales"
         options={{
-          title: 'Satış',
+          title: 'Satışlar',
           tabBarBadge: cart.lines.length || undefined,
         }}
       >
-        {() => (
+        {({ navigation }) => (
           <SalesScreen
             cart={cart}
             setCart={update}
             persistPending={persistPending}
             onSaved={onSaved}
+            onAdd={() =>
+              navigation.navigate('TankStocks', {
+                filter: 'sell',
+                request: ++navRequest.current,
+              })
+            }
           />
         )}
       </Tab.Screen>
-      <Tab.Screen name="More" options={{ title: 'Diğer' }}>
-        {({ route }) => (
-          <More
+      <Tab.Screen name="Expenses" options={{ title: 'Giderler' }}>
+        {() => <FinanceScreen initialMode="expenses" standalone />}
+      </Tab.Screen>
+      <Tab.Screen name="TankStocks" options={{ title: 'Stok' }}>
+        {({ route, navigation }) => (
+          <StocksScreen
             key={route.params?.request || 0}
-            screen={route.params?.screen}
-            request={route.params?.request}
+            initialFilter={route.params?.filter}
             addToCart={addToCart}
+            onCart={() => navigation.navigate('Sales')}
+            onTankSelect={() =>
+              navigation.navigate('More', {
+                screen: 'Tanks',
+                params: { intent: 'entry', request: ++navRequest.current },
+                initial: false,
+              })
+            }
           />
         )}
+      </Tab.Screen>
+      <Tab.Screen name="More" options={{ title: 'Diğer', headerShown: false }}>
+        {() => <MoreNavigator addToCart={addToCart} />}
       </Tab.Screen>
     </Tab.Navigator>
   );
@@ -326,3 +249,27 @@ export default function AppStack() {
     </DataProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  tabBar: {
+    backgroundColor: colors.common.white,
+    borderTopWidth: 1,
+    borderTopColor: colors.grey[300],
+    paddingTop: 6,
+    paddingHorizontal: 8,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+  },
+  tabLabel: { fontSize: 11, fontWeight: '500', marginTop: 2 },
+  iconWrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 36,
+    height: 28,
+    borderRadius: 8,
+  },
+  iconWrapperFocused: { backgroundColor: colors.primary[300] },
+});

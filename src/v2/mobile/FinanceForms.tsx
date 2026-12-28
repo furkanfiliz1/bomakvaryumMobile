@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { Timestamp } from 'firebase/firestore';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, ui, money, Page } from './ui';
@@ -11,6 +11,8 @@ import { errorMessage, parseNumber } from './model';
 import { expenseService } from '../services/expenseService';
 import { purchaseService } from '../services/purchaseService';
 import { purchasePaymentService } from '../services/purchasePaymentService';
+import type { Expense } from '../types/expense';
+import { cashService } from '../services/cashService';
 import type { Purchase, PurchaseItem } from '../types/purchase';
 
 function useSubmit(onClose: () => void) {
@@ -36,20 +38,37 @@ function useSubmit(onClose: () => void) {
   return { busy, error, submit };
 }
 const dateToday = () => calendarDay(new Date());
-export function ExpenseForm({ onClose }: { onClose: () => void }) {
+export function ExpenseForm({
+  onClose,
+  expense,
+}: {
+  onClose: () => void;
+  expense?: Expense;
+}) {
   const d = useDataV2();
-  const [date, setDate] = useState(dateToday);
-  const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState('');
-  const [operator, setOperator] = useState('');
-  const [payment, setPayment] = useState('nakit');
-  const [note, setNote] = useState('');
+  const [date, setDate] = useState(
+    expense ? calendarDay(expense.date) : dateToday(),
+  );
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : '');
+  const [category, setCategory] = useState(
+    categoryKey(expense?.category || ''),
+  );
+  const [operator, setOperator] = useState(expense?.userId || '');
+  const [payment, setPayment] = useState<string>(
+    expense?.paymentType || 'nakit',
+  );
+  const [note, setNote] = useState(expense?.description || '');
+  const [related, setRelated] = useState(expense?.relatedPartyId || '');
   const { busy, error, submit } = useSubmit(onClose);
   const categories = d.categories.rows
     .filter((c) => c.isActive !== false && c.name)
     .map((c) => ({ id: categoryKey(c.name), name: c.name }));
   return (
-    <Dialog title="Gider ekle" onClose={onClose} busy={busy}>
+    <Dialog
+      title={expense ? 'Gider düzenle' : 'Gider ekle'}
+      onClose={onClose}
+      busy={busy}
+    >
       <Choice
         label="Kategori"
         value={category}
@@ -81,6 +100,21 @@ export function ExpenseForm({ onClose }: { onClose: () => void }) {
         ]}
         onChange={setPayment}
       />
+      <Choice
+        label="İlgili müşteri / tedarikçi"
+        value={related}
+        options={[
+          { id: '', name: 'Yok' },
+          ...d.customers.rows
+            .filter((c) => c.id)
+            .map((c) => ({ id: c.id!, name: c.name + ' · Müşteri' })),
+          ...d.suppliers.rows.map((s) => ({
+            id: s.id,
+            name: s.name + ' · Tedarikçi',
+          })),
+        ]}
+        onChange={setRelated}
+      />
       <Field label="Açıklama" value={note} onChangeText={setNote} />
       {error !== '' && <Text style={ui.error}>{error}</Text>}
       <Btn
@@ -95,19 +129,19 @@ export function ExpenseForm({ onClose }: { onClose: () => void }) {
               !categories.some((c) => c.id === category)
             )
               throw Error('Tarih, kategori ve kullanıcı seçin.');
-            await expenseService.addExpense(
-              {
-                date: new Date(date),
-                amount: parseNumber(amount),
-                category,
-                userId: user.id,
-                userName: user.username,
-                paymentType: payment,
-                description: note,
-              },
-              undefined,
-              id,
-            );
+            const input = {
+              date: new Date(date),
+              amount: parseNumber(amount),
+              category,
+              userId: user.id,
+              userName: user.username,
+              paymentType: payment,
+              description: note,
+              relatedPartyId: related,
+            };
+            if (expense?.id)
+              await expenseService.updateExpense(expense.id, input);
+            else await expenseService.addExpense(input, undefined, id);
           })
         }
       />
@@ -117,6 +151,9 @@ export function ExpenseForm({ onClose }: { onClose: () => void }) {
 export function PurchasesScreen() {
   const d = useDataV2();
   const [add, setAdd] = useState(false);
+  const [editing, setEditing] = useState<Purchase>();
+  const [query, setQuery] = useState('');
+  const [period, setPeriod] = useState('');
   const [payment, setPayment] = useState<Purchase>();
   const [limit, setLimit] = useState(30);
   const paid = (id?: string) =>
@@ -133,12 +170,29 @@ export function PurchasesScreen() {
         onPress={() => setAdd(true)}
         disabled={!d.ready || !d.suppliers.ready || !d.fish.ready}
       />
+      <Field
+        label="Tedarikçi / tür ara"
+        value={query}
+        onChangeText={setQuery}
+      />
+      <Field
+        label="Dönem (YYYY veya YYYY-AA)"
+        value={period}
+        onChangeText={setPeriod}
+      />
       {!d.purchases.ready && (
         <Text style={ui.muted}>
           {d.purchases.error || 'Alışlar yükleniyor…'}
         </Text>
       )}
       {[...d.purchases.rows]
+        .filter(
+          (p) =>
+            (!period || calendarMonth(p.date).startsWith(period)) &&
+            (name(p) + ' ' + (p.items || []).map((i) => i.fishName).join(' '))
+              .toLocaleLowerCase('tr')
+              .includes(query.toLocaleLowerCase('tr')),
+        )
         .sort((a, b) => calendarDay(b.date).localeCompare(calendarDay(a.date)))
         .slice(0, limit)
         .map((p) => (
@@ -155,6 +209,9 @@ export function PurchasesScreen() {
                 {i.fishName} · {i.qty} adet · {money(i.unitPrice)}
               </Text>
             ))}
+            {d.purchasePayments.ready && paid(p.id) <= 0.005 && p.id && (
+              <Btn label="Düzenle / iptal" alt onPress={() => setEditing(p)} />
+            )}
             {d.purchasePayments.ready &&
               p.totalCostWithShipping - paid(p.id) > 0.005 && (
                 <Btn
@@ -169,6 +226,12 @@ export function PurchasesScreen() {
         <Btn label="Daha fazla" alt onPress={() => setLimit((x) => x + 30)} />
       )}
       {add && <PurchaseForm onClose={() => setAdd(false)} />}
+      {editing && (
+        <PurchaseEdit
+          purchase={editing}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
       {payment && (
         <PurchasePayForm
           purchase={payment}
@@ -395,6 +458,8 @@ function PurchasePayForm({
 }
 export function CashScreen() {
   const d = useDataV2();
+  const [add, setAdd] = useState(false);
+  const [error, setError] = useState('');
   const sums = new Map<string, { name: string; balance: number }>();
   for (const t of d.cash.rows) {
     const row = sums.get(t.userId) || { name: t.username, balance: 0 };
@@ -403,6 +468,12 @@ export function CashScreen() {
   }
   return (
     <Page>
+      <Btn
+        label="+ Kasa hareketi"
+        disabled={!d.operators.ready}
+        onPress={() => setAdd(true)}
+      />
+      {!!error && <Text style={ui.error}>{error}</Text>}
       {!d.cash.ready && (
         <Text style={ui.muted}>{d.cash.error || 'Kasa yükleniyor…'}</Text>
       )}
@@ -427,8 +498,225 @@ export function CashScreen() {
               {t.type === 'expense' ? '−' : '+'}
               {money(t.amount)}
             </Text>
+            {!t.expenseId && !t.paymentId && t.id && (
+              <Btn
+                label="Sil"
+                alt
+                onPress={() =>
+                  Alert.alert(
+                    'Kasa hareketini sil',
+                    'Bu manuel hareket kaldırılsın mı?',
+                    [
+                      { text: 'Vazgeç' },
+                      {
+                        text: 'Sil',
+                        style: 'destructive',
+                        onPress: () =>
+                          cashService
+                            .deleteTransaction(t.id!)
+                            .catch((e) => setError(errorMessage(e))),
+                      },
+                    ],
+                  )
+                }
+              />
+            )}
           </Card>
         ))}
+      {add && <CashForm onClose={() => setAdd(false)} />}
     </Page>
+  );
+}
+
+function PurchaseEdit({
+  purchase,
+  onClose,
+}: {
+  purchase: Purchase;
+  onClose: () => void;
+}) {
+  const d = useDataV2();
+  const [supplier, setSupplier] = useState(purchase.supplierId || '');
+  const [date, setDate] = useState(calendarDay(purchase.date));
+  const [shipping, setShipping] = useState(String(purchase.travelCost || 0));
+  const [notes, setNotes] = useState(purchase.notes || '');
+  const [items, setItems] = useState(
+    (purchase.items || []).map((i) => ({
+      ...i,
+      qtyText: String(i.qty),
+      priceText: String(i.unitPrice),
+    })),
+  );
+  const { busy, error, submit } = useSubmit(onClose);
+  return (
+    <Dialog title="Alış düzenle" onClose={onClose} busy={busy}>
+      <Choice
+        label="Tedarikçi"
+        value={supplier}
+        options={d.suppliers.rows.map((s) => ({ id: s.id, name: s.name }))}
+        onChange={setSupplier}
+      />
+      <Field label="Tarih" value={date} onChangeText={setDate} />
+      {items.map((i, index) => (
+        <Card key={index}>
+          <Text style={ui.label}>
+            {i.fishName} · {i.tankName || ''}
+          </Text>
+          <Field
+            label="Adet"
+            value={i.qtyText}
+            onChangeText={(v) =>
+              setItems((old) =>
+                old.map((x, j) => (j === index ? { ...x, qtyText: v } : x)),
+              )
+            }
+            keyboardType="number-pad"
+          />
+          <Field
+            label="Birim fiyat"
+            value={i.priceText}
+            onChangeText={(v) =>
+              setItems((old) =>
+                old.map((x, j) => (j === index ? { ...x, priceText: v } : x)),
+              )
+            }
+            keyboardType="decimal-pad"
+          />
+          <Btn
+            label="Kalemi kaldır"
+            alt
+            onPress={() => setItems((old) => old.filter((_, j) => j !== index))}
+          />
+        </Card>
+      ))}
+      <Field
+        label="Yol gideri"
+        value={shipping}
+        onChangeText={setShipping}
+        keyboardType="decimal-pad"
+      />
+      <Field label="Not" value={notes} onChangeText={setNotes} />
+      {!!error && <Text style={ui.error}>{error}</Text>}
+      <Btn
+        label="Güncelle"
+        disabled={busy}
+        onPress={() =>
+          submit(async () => {
+            if (!purchase.id || !supplier || !validDay(date) || !items.length)
+              throw Error('Geçerli alış bilgileri girin.');
+            const normalized = items.map(({ qtyText, priceText, ...i }) => {
+              const qty = parseNumber(qtyText, true),
+                unitPrice = parseNumber(priceText);
+              if (!qty) throw Error('Pozitif adet gerekli.');
+              return {
+                ...i,
+                qty,
+                unitPrice,
+                unitCost: unitPrice,
+                lineTotal: Math.round(qty * unitPrice * 100) / 100,
+              };
+            });
+            const grossTotal = normalized.reduce((n, i) => n + i.lineTotal, 0),
+              travelCost = parseNumber(shipping);
+            const monthKey = date.slice(0, 7);
+            await purchaseService.updatePurchase(purchase.id, {
+              supplierId: supplier,
+              date: Timestamp.fromDate(new Date(date)),
+              monthKey,
+              year: Number(date.slice(0, 4)),
+              items: normalized,
+              grossTotal,
+              travelCost,
+              totalCostWithShipping: grossTotal + travelCost,
+              notes,
+            });
+          })
+        }
+      />
+      <Btn
+        label="Alışı iptal et"
+        alt
+        disabled={busy}
+        onPress={() =>
+          Alert.alert(
+            'Alışı iptal et',
+            'Stok hareketi geri alınır. Devam edilsin mi?',
+            [
+              { text: 'Vazgeç' },
+              {
+                text: 'İptal et',
+                style: 'destructive',
+                onPress: () =>
+                  submit(async () => {
+                    if (purchase.id)
+                      await purchaseService.deletePurchase(purchase.id);
+                  }),
+              },
+            ],
+          )
+        }
+      />
+    </Dialog>
+  );
+}
+function CashForm({ onClose }: { onClose: () => void }) {
+  const d = useDataV2();
+  const [operator, setOperator] = useState('');
+  const [type, setType] = useState<'income' | 'expense'>('income');
+  const [amount, setAmount] = useState('');
+  const [description, setDescription] = useState('');
+  const { busy, error, submit } = useSubmit(onClose);
+  return (
+    <Dialog title="Kasa hareketi" onClose={onClose} busy={busy}>
+      <Choice
+        label="Kullanıcı"
+        value={operator}
+        options={d.operators.rows.map((o) => ({ id: o.id, name: o.username }))}
+        onChange={setOperator}
+      />
+      <Choice
+        label="Hareket"
+        value={type}
+        options={[
+          { id: 'income', name: 'Giriş' },
+          { id: 'expense', name: 'Çıkış' },
+        ]}
+        onChange={(t) => setType(t === 'expense' ? 'expense' : 'income')}
+      />
+      <Field
+        label="Tutar"
+        value={amount}
+        onChangeText={setAmount}
+        keyboardType="decimal-pad"
+      />
+      <Field
+        label="Açıklama"
+        value={description}
+        onChangeText={setDescription}
+      />
+      {!!error && <Text style={ui.error}>{error}</Text>}
+      <Btn
+        label="Kaydet"
+        disabled={busy}
+        onPress={() =>
+          submit(async (id) => {
+            const o = d.operators.rows.find((x) => x.id === operator);
+            const n = parseNumber(amount);
+            if (!o || !n || !description.trim())
+              throw Error('Kullanıcı, pozitif tutar ve açıklama gerekli.');
+            await cashService.addTransaction(
+              {
+                userId: o.id,
+                username: o.username,
+                type,
+                amount: n,
+                description: description.trim(),
+              },
+              id,
+            );
+          })
+        }
+      />
+    </Dialog>
   );
 }

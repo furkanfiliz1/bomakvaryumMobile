@@ -14,6 +14,7 @@ export interface Fish {
   categoryName: string;
   name: string;
   unitPrice: number;
+  gradePrices?: Record<string, number>;
   stock?: number;
   availableSizes?: FishSize[];
   createdAt?: Date;
@@ -30,6 +31,7 @@ export interface CreateFishInput {
   categoryId: string;
   categoryName: string;
   unitPrice: number;
+  gradePrices?: Record<string, number>;
   stock?: number;
   availableSizes?: FishSize[];
 }

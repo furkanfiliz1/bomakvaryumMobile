@@ -1,13 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, Page, ui, money } from './ui';
-import {
-  calendarDay,
-  calendarMonth,
-  displayDate,
-  inPeriod,
-} from '../utils/reportPeriod';
+import { calendarDay, displayDate, inPeriod } from '../utils/reportPeriod';
 import { batchCount, countLabels, validDay } from '../utils/breeding';
 import {
   destination,
@@ -15,6 +10,7 @@ import {
   locationName,
   grades,
   gradeLabel,
+  saleAmounts,
 } from '../utils/partitions';
 import { errorMessage, parseNumber } from './model';
 import { breedingService, type BatchAction } from '../services/breedingService';
@@ -26,7 +22,15 @@ import {
   cartTotals,
   type SaleCartDraft,
 } from '../utils/saleCart';
-import type { BreedingPair, CountKind, FryBatch } from '../types/breeding';
+import type {
+  BreedingPair,
+  CountKind,
+  FryBatch,
+  PairEndReason,
+  PairLifecycleEvent,
+} from '../types/breeding';
+import type { Expense } from '../types/expense';
+import { expenseService } from '../services/expenseService';
 import type { Sale } from '../types/sale';
 
 export function SalesScreen({
@@ -34,17 +38,22 @@ export function SalesScreen({
   setCart,
   onSaved,
   persistPending,
+  onAdd,
 }: {
   cart: SaleCartDraft;
   setCart: (c: SaleCartDraft) => void;
   onSaved: () => Promise<void>;
   persistPending: (c: SaleCartDraft) => Promise<void>;
+  onAdd?: () => void;
 }) {
   const d = useDataV2();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [detail, setDetail] = useState<Sale>();
+  const [editingSale, setEditingSale] = useState<Sale>();
+  const [search, setSearch] = useState('');
+  const [period, setPeriod] = useState('');
   const [limit, setLimit] = useState(30);
   async function save() {
     if (lock.current) return;
@@ -81,7 +90,16 @@ export function SalesScreen({
   const frozen = busy || !!cart.pending;
   return (
     <Page>
-      <Text style={ui.heading}>Sepet</Text>
+      <View style={ui.between}>
+        <Text style={ui.heading}>Sepet</Text>
+        {onAdd && (
+          <Btn
+            label="+ Satış kalemi"
+            disabled={!!cart.pending}
+            onPress={onAdd}
+          />
+        )}
+      </View>
       {!cart.lines.length && (
         <Text style={ui.muted}>Tanklardan satılacak balıkları ekle.</Text>
       )}
@@ -163,11 +181,32 @@ export function SalesScreen({
           />
         </Card>
       )}
-      <Text style={ui.heading}>Son satışlar</Text>
+      <Text style={ui.heading}>Satışlar</Text>
+      <Field
+        label="Müşteri / tür ara"
+        value={search}
+        onChangeText={setSearch}
+      />
+      <Field
+        label="Dönem (YYYY veya YYYY-AA)"
+        value={period}
+        onChangeText={setPeriod}
+      />
       {!d.sales.ready && (
         <Text style={ui.muted}>{d.sales.error || 'Yükleniyor…'}</Text>
       )}
       {[...d.sales.rows]
+        .filter(
+          (s) =>
+            inPeriod(s.date, period) &&
+            (
+              s.customerName +
+              ' ' +
+              (s.items || []).map((i) => i.fishName).join(' ')
+            )
+              .toLocaleLowerCase('tr')
+              .includes(search.toLocaleLowerCase('tr')),
+        )
         .sort((a, b) => calendarDay(b.date).localeCompare(calendarDay(a.date)))
         .slice(0, limit)
         .map((s) => (
@@ -191,6 +230,7 @@ export function SalesScreen({
           title={detail.customerName}
           onClose={() => setDetail(undefined)}
         >
+          <Text style={ui.label}>Toplam {money(detail.total)}</Text>
           {detail.items?.map((i, index) => (
             <Card key={index}>
               <Text style={ui.label}>
@@ -202,40 +242,74 @@ export function SalesScreen({
               <Text style={ui.label}>{money(i.total)}</Text>
             </Card>
           ))}
+          {d.payments.ready &&
+            detail.id &&
+            !d.payments.rows.some((p) => p.saleId === detail.id) && (
+              <Btn
+                label="Düzenle / iptal"
+                alt
+                onPress={() => {
+                  setEditingSale(detail);
+                  setDetail(undefined);
+                }}
+              />
+            )}
         </Dialog>
+      )}
+      {editingSale && (
+        <SaleEdit
+          sale={editingSale}
+          onClose={() => setEditingSale(undefined)}
+        />
       )}
     </Page>
   );
 }
 export function ProductionScreen({
   initialMode = 'pairs',
-}: { initialMode?: 'pairs' | 'fry' } = {}) {
+  standalone = false,
+}: { initialMode?: 'pairs' | 'fry'; standalone?: boolean } = {}) {
   const d = useDataV2();
   const [pair, setPair] = useState<BreedingPair>();
   const [createPair, setCreatePair] = useState(false);
+  const [pairManage, setPairManage] = useState<BreedingPair>();
+  const [showClosed, setShowClosed] = useState(false);
+  const [q, setQ] = useState('');
   const [batch, setBatch] = useState<FryBatch>();
   const [mode, setMode] = useState<'pairs' | 'fry'>(initialMode);
-  const pairs = d.pairs.rows.filter((p) => p.isActive);
-  const batches = d.batches.rows.filter((b) => b.stage !== 'closed');
+  const pairs = d.pairs.rows.filter((p) => showClosed || p.isActive);
+  const batches = d.batches.rows.filter(
+    (b) => showClosed || b.stage !== 'closed',
+  );
   const tankName = (tankId?: string | null, slot?: string) => {
     const t = d.current.tanks.find((x) => x.id === tankId);
     return t ? locationName(t, slot) : 'Tank belirsiz';
   };
   return (
     <Page>
-      <View style={ui.row}>
-        <Btn
-          label="Çiftler"
-          alt={mode !== 'pairs'}
-          onPress={() => setMode('pairs')}
-        />
-        <Btn
-          label="Yavrular"
-          alt={mode !== 'fry'}
-          onPress={() => setMode('fry')}
-        />
-      </View>
+      {!standalone && (
+        <View style={ui.row}>
+          <Btn
+            label="Çiftler"
+            alt={mode !== 'pairs'}
+            onPress={() => setMode('pairs')}
+          />
+          <Btn
+            label="Yavrular"
+            alt={mode !== 'fry'}
+            onPress={() => setMode('fry')}
+          />
+        </View>
+      )}
       {!d.ready && <Text style={ui.muted}>{d.error || 'Yükleniyor…'}</Text>}
+      <Field label="Tank / tür ara" value={q} onChangeText={setQ} />
+      <Btn
+        label={
+          showClosed ? 'Aktif kayıtları göster' : 'Kapalı kayıtları da göster'
+        }
+        alt
+        onPress={() => setShowClosed((v) => !v)}
+      />
       {mode === 'pairs' && (
         <Btn
           label="+ Çift"
@@ -244,44 +318,85 @@ export function ProductionScreen({
         />
       )}
       {mode === 'pairs' &&
-        pairs.map((p) => (
-          <Card key={p.id}>
-            <View style={ui.between}>
-              <View>
-                <Text style={ui.label}>{tankName(p.tankId, p.sectionId)}</Text>
-                <Text style={ui.text}>
-                  {p.maleFishName} / {p.femaleFishName}
-                </Text>
-                <Text style={ui.muted}>{p.pairCode}</Text>
+        pairs
+          .filter((p) =>
+            (
+              tankName(p.tankId, p.sectionId) +
+              ' ' +
+              p.pairCode +
+              ' ' +
+              p.maleFishName +
+              ' ' +
+              p.femaleFishName
+            )
+              .toLocaleLowerCase('tr')
+              .includes(q.toLocaleLowerCase('tr')),
+          )
+          .map((p) => (
+            <Card key={p.id}>
+              <View style={ui.between}>
+                <View>
+                  <Text style={ui.label}>
+                    {tankName(p.tankId, p.sectionId)}
+                  </Text>
+                  <Text style={ui.text}>
+                    {p.maleFishName} / {p.femaleFishName}
+                  </Text>
+                  <Text style={ui.muted}>{p.pairCode}</Text>
+                </View>
+                <Btn
+                  label="+ Yumurta"
+                  disabled={!d.ready || !p.isActive}
+                  onPress={() => setPair(p)}
+                />
               </View>
               <Btn
-                label="+ Yumurta"
-                disabled={!d.ready}
-                onPress={() => setPair(p)}
+                label="Çift işlemleri / geçmiş"
+                alt
+                onPress={() => setPairManage(p)}
               />
-            </View>
-          </Card>
-        ))}
+            </Card>
+          ))}
       {mode === 'fry' &&
-        batches.map((b) => (
-          <Card key={b.id}>
-            <Text style={ui.label}>
-              {b.sourceTankLabel || b.pairCode} →{' '}
-              {tankName(b.tankId, b.sectionId)}
-            </Text>
-            <Text style={ui.text}>
-              {b.fishTypeName} ·{' '}
-              {b.stage === 'eggs' ? 'Yumurta' : batchCount(b)}
-            </Text>
-            <Text style={ui.muted}>{displayDate(b.eggCollectedOn)}</Text>
-            <Btn
-              label="İşlem"
-              alt
-              disabled={!d.ready}
-              onPress={() => setBatch(b)}
-            />
-          </Card>
-        ))}
+        batches
+          .filter((b) =>
+            (
+              b.fishTypeName +
+              ' ' +
+              tankName(b.tankId, b.sectionId) +
+              ' ' +
+              b.sourceTankLabel +
+              ' ' +
+              b.pairCode
+            )
+              .toLocaleLowerCase('tr')
+              .includes(q.toLocaleLowerCase('tr')),
+          )
+          .map((b) => (
+            <Card key={b.id}>
+              <Text style={ui.label}>
+                {b.sourceTankLabel || b.pairCode} →{' '}
+                {tankName(b.tankId, b.sectionId)}
+              </Text>
+              <Text style={ui.text}>
+                {b.fishTypeName} ·{' '}
+                {b.stage === 'eggs' ? 'Yumurta' : batchCount(b)}
+              </Text>
+              <Text style={ui.muted}>{displayDate(b.eggCollectedOn)}</Text>
+              <Btn
+                label="İşlem"
+                alt
+                disabled={!d.ready || b.stage === 'closed'}
+                onPress={() => setBatch(b)}
+              />
+            </Card>
+          ))}
+      {pairManage && (
+        <PairManage
+          pair={pairManage}
+          onClose={() => setPairManage(undefined)}
+        />
+      )}
       {createPair && <PairForm onClose={() => setCreatePair(false)} />}
       {pair && <SpawnForm pair={pair} onClose={() => setPair(undefined)} />}
       {batch && <FryForm batch={batch} onClose={() => setBatch(undefined)} />}
@@ -634,9 +749,16 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
 }
 export function FinanceScreen({
   initialMode = 'collections',
-}: { initialMode?: 'collections' | 'expenses' } = {}) {
+  standalone = false,
+}: { initialMode?: 'collections' | 'expenses'; standalone?: boolean } = {}) {
   const d = useDataV2();
   const [expense, setExpense] = useState(false);
+  const [editExpense, setEditExpense] = useState<Expense>();
+  const [query, setQuery] = useState('');
+  const [period, setPeriod] = useState('');
+  const [history, setHistory] = useState(false);
+  const [expanded, setExpanded] = useState<string>();
+  const [financeError, setFinanceError] = useState('');
   const [selected, setSelected] = useState<Sale>();
   const [mode, setMode] = useState<'collections' | 'expenses'>(initialMode);
   const received = (id?: string) =>
@@ -646,22 +768,39 @@ export function FinanceScreen({
   const unpaid = d.sales.rows.filter(
     (s) => s.id && s.total - received(s.id) > 0.005,
   );
-  const month = calendarMonth(new Date());
+  const month = period;
   return (
     <Page>
-      <View style={ui.row}>
+      {!standalone && (
+        <View style={ui.row}>
+          <Btn
+            label="Tahsilatlar"
+            alt={mode !== 'collections'}
+            onPress={() => setMode('collections')}
+          />
+          <Btn
+            label="Giderler"
+            alt={mode !== 'expenses'}
+            onPress={() => setMode('expenses')}
+          />
+        </View>
+      )}
+      {!!financeError && <Text style={ui.error}>{financeError}</Text>}
+      <Field label="Listede ara" value={query} onChangeText={setQuery} />
+      <Field
+        label="Dönem (YYYY veya YYYY-AA)"
+        value={period}
+        onChangeText={setPeriod}
+      />
+      {mode === 'collections' && (
         <Btn
-          label="Tahsilatlar"
-          alt={mode !== 'collections'}
-          onPress={() => setMode('collections')}
+          label={history ? 'Bekleyen tahsilatlar' : 'Tahsilat geçmişi'}
+          alt
+          onPress={() => setHistory((v) => !v)}
         />
-        <Btn
-          label="Giderler"
-          alt={mode !== 'expenses'}
-          onPress={() => setMode('expenses')}
-        />
-      </View>
+      )}
       {mode === 'collections' &&
+        !history &&
         (!d.sales.ready || !d.payments.ready ? (
           <Text style={ui.muted}>
             {d.sales.error || d.payments.error || 'Yükleniyor…'}
@@ -672,22 +811,87 @@ export function FinanceScreen({
               Kalan{' '}
               {money(unpaid.reduce((n, s) => n + s.total - received(s.id), 0))}
             </Text>
-            {unpaid.map((s) => (
-              <Card key={s.id}>
-                <View style={ui.between}>
-                  <View>
-                    <Text style={ui.label}>{s.customerName}</Text>
-                    <Text style={ui.muted}>
-                      {displayDate(s.date)} · {money(s.total - received(s.id))}{' '}
-                      kalan
-                    </Text>
+            {unpaid
+              .filter(
+                (s) =>
+                  inPeriod(s.date, period) &&
+                  s.customerName
+                    .toLocaleLowerCase('tr')
+                    .includes(query.toLocaleLowerCase('tr')),
+              )
+              .map((s) => (
+                <Card key={s.id}>
+                  <View style={ui.between}>
+                    <View>
+                      <Text style={ui.label}>{s.customerName}</Text>
+                      <Text style={ui.muted}>
+                        {displayDate(s.date)} ·{' '}
+                        {money(s.total - received(s.id))} kalan
+                      </Text>
+                    </View>
+                    <Btn label="Tahsilat" onPress={() => setSelected(s)} />
                   </View>
-                  <Btn label="Tahsilat" onPress={() => setSelected(s)} />
-                </View>
-              </Card>
-            ))}
+                  <Btn
+                    label={
+                      expanded === s.id ? 'Detayı kapat' : 'Satış detayları'
+                    }
+                    alt
+                    onPress={() =>
+                      setExpanded(expanded === s.id ? undefined : s.id)
+                    }
+                  />
+                  {expanded === s.id &&
+                    s.items?.map((i, k) => (
+                      <Text key={k} style={ui.text}>
+                        {i.fishName} · {i.quantity} adet + {i.gift || 0} hediye
+                        · {money(i.unitPrice)} · {money(i.total)}
+                      </Text>
+                    ))}
+                </Card>
+              ))}
           </>
         ))}
+      {mode === 'collections' &&
+        history &&
+        d.payments.rows
+          .filter(
+            (p) =>
+              inPeriod(p.date, period) &&
+              p.customerName
+                .toLocaleLowerCase('tr')
+                .includes(query.toLocaleLowerCase('tr')),
+          )
+          .map((p) => (
+            <Card key={p.id}>
+              <Text style={ui.label}>
+                {p.customerName} · {money(p.collectedAmount)}
+              </Text>
+              <Text style={ui.muted}>{displayDate(p.date)}</Text>
+              {p.id && (
+                <Btn
+                  label="Tahsilatı iptal et"
+                  alt
+                  onPress={() =>
+                    Alert.alert(
+                      'Tahsilatı iptal et',
+                      'Bağlı ödeme geri alınır.',
+                      [
+                        { text: 'Vazgeç' },
+                        {
+                          text: 'İptal et',
+                          style: 'destructive',
+                          onPress: () =>
+                            collectionService
+                              .deleteCollection(p.id!)
+                              .catch((e) => setFinanceError(errorMessage(e))),
+                        },
+                      ],
+                    )
+                  }
+                />
+              )}
+            </Card>
+          ))}
       {mode === 'expenses' && (
         <>
           <Btn
@@ -696,15 +900,27 @@ export function FinanceScreen({
             onPress={() => setExpense(true)}
           />
           <Text style={ui.label}>
-            Bu ay ·{' '}
+            {period || 'Tüm dönemler'} ·{' '}
             {money(
               d.expenses.rows
-                .filter((e) => inPeriod(e.date, month))
+                .filter(
+                  (e) =>
+                    inPeriod(e.date, month) &&
+                    (e.category + ' ' + (e.description || ''))
+                      .toLocaleLowerCase('tr')
+                      .includes(query.toLocaleLowerCase('tr')),
+                )
                 .reduce((n, e) => n + e.amount, 0),
             )}
           </Text>
           {d.expenses.rows
-            .filter((e) => inPeriod(e.date, month))
+            .filter(
+              (e) =>
+                inPeriod(e.date, month) &&
+                (e.category + ' ' + (e.description || ''))
+                  .toLocaleLowerCase('tr')
+                  .includes(query.toLocaleLowerCase('tr')),
+            )
             .map((e) => (
               <Card key={e.id}>
                 <View style={ui.between}>
@@ -714,11 +930,45 @@ export function FinanceScreen({
                 <Text style={ui.muted}>
                   {displayDate(e.date)} · {e.description}
                 </Text>
+                <View style={ui.row}>
+                  <Btn label="Düzenle" alt onPress={() => setEditExpense(e)} />
+                  {e.id && (
+                    <Btn
+                      label="Sil"
+                      alt
+                      onPress={() =>
+                        Alert.alert(
+                          'Gideri sil',
+                          'Bağlı kasa hareketi de silinir.',
+                          [
+                            { text: 'Vazgeç' },
+                            {
+                              text: 'Sil',
+                              style: 'destructive',
+                              onPress: () =>
+                                expenseService
+                                  .deleteExpense(e.id!)
+                                  .catch((e) =>
+                                    setFinanceError(errorMessage(e)),
+                                  ),
+                            },
+                          ],
+                        )
+                      }
+                    />
+                  )}
+                </View>
               </Card>
             ))}
         </>
       )}
       {expense && <ExpenseForm onClose={() => setExpense(false)} />}
+      {editExpense && (
+        <ExpenseForm
+          expense={editExpense}
+          onClose={() => setEditExpense(undefined)}
+        />
+      )}
       {selected && (
         <PaymentForm
           sale={selected}
@@ -789,6 +1039,400 @@ function PaymentForm({
       <Field label="Tarih" value={date} onChangeText={setDate} />
       {error !== '' && <Text style={ui.error}>{error}</Text>}
       <Btn label="Tahsilatı kaydet" disabled={busy} onPress={submit} />
+    </Dialog>
+  );
+}
+
+function SaleEdit({ sale, onClose }: { sale: Sale; onClose: () => void }) {
+  const d = useDataV2();
+  const [customer, setCustomer] = useState(sale.customerId);
+  const [date, setDate] = useState(calendarDay(sale.date));
+  const [discount, setDiscount] = useState(String(sale.discount || 0));
+  const [notes, setNotes] = useState(sale.notes || '');
+  const [items, setItems] = useState(
+    (sale.items || []).map((i) => ({
+      ...i,
+      qtyText: String(i.quantity),
+      giftText: String(i.gift || 0),
+      priceText: String(i.unitPrice),
+    })),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  async function save(remove = false) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      if (!sale.id) throw Error('Satış bulunamadı.');
+      if (remove) {
+        await salesService.deleteSale(sale.id);
+      } else {
+        const c = d.customers.rows.find((c) => c.id === customer);
+        if (!c?.id || !validDay(date) || !items.length)
+          throw Error('Tarih, müşteri ve kalem gerekli.');
+        const lines = items.map(({ qtyText, giftText, priceText, ...i }) => {
+          const quantity = parseNumber(qtyText, true),
+            gift = parseNumber(giftText, true),
+            unitPrice = parseNumber(priceText);
+          return {
+            ...i,
+            quantity,
+            gift,
+            unitPrice,
+            ...saleAmounts(quantity, gift, unitPrice, i.unitCost || 0),
+          };
+        });
+        const subtotal =
+            Math.round(lines.reduce((n, i) => n + i.total, 0) * 100) / 100,
+          disc = parseNumber(discount);
+        if (disc > subtotal) throw Error('İndirim toplamı aşamaz.');
+        await salesService.updateSale(sale.id, {
+          customerId: c.id,
+          customerName: c.name,
+          date: new Date(date),
+          items: lines,
+          subtotal,
+          discount: disc,
+          total: Math.round((subtotal - disc) * 100) / 100,
+          notes,
+        });
+      }
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="Satış düzenle" onClose={onClose} busy={busy}>
+      <Choice
+        label="Müşteri"
+        value={customer}
+        options={d.customers.rows
+          .filter((c) => c.id)
+          .map((c) => ({ id: c.id!, name: c.name }))}
+        onChange={setCustomer}
+      />
+      <Field label="Satış tarihi" value={date} onChangeText={setDate} />
+      {items.map((i, index) => (
+        <Card key={index}>
+          <Text style={ui.label}>
+            {i.fishName} · {i.tankName || ''}
+          </Text>
+          {(
+            [
+              { key: 'qtyText', label: 'Adet' },
+              { key: 'giftText', label: 'Hediye' },
+              { key: 'priceText', label: 'Birim fiyat' },
+            ] as const
+          ).map((f) => (
+            <Field
+              key={f.key}
+              label={f.label}
+              value={i[f.key]}
+              onChangeText={(v) =>
+                setItems((old) =>
+                  old.map((x, j) => (j === index ? { ...x, [f.key]: v } : x)),
+                )
+              }
+              keyboardType={
+                f.key === 'priceText' ? 'decimal-pad' : 'number-pad'
+              }
+            />
+          ))}
+          <Btn
+            label="Kalemi kaldır"
+            alt
+            onPress={() => setItems((old) => old.filter((_, j) => j !== index))}
+          />
+        </Card>
+      ))}
+      <Field
+        label="İndirim"
+        value={discount}
+        onChangeText={setDiscount}
+        keyboardType="decimal-pad"
+      />
+      <Field label="Not" value={notes} onChangeText={setNotes} />
+      {!!error && <Text style={ui.error}>{error}</Text>}
+      <Btn label="Güncelle" disabled={busy} onPress={() => save()} />
+      <Btn
+        label="Satışı iptal et"
+        alt
+        disabled={busy}
+        onPress={() =>
+          Alert.alert(
+            'Satışı iptal et',
+            'Satışın stok hareketi geri alınır. Ödemeli belgeler iptal edilemez.',
+            [
+              { text: 'Vazgeç' },
+              {
+                text: 'İptal et',
+                style: 'destructive',
+                onPress: () => save(true),
+              },
+            ],
+          )
+        }
+      />
+    </Dialog>
+  );
+}
+function PairManage({
+  pair,
+  onClose,
+}: {
+  pair: BreedingPair;
+  onClose: () => void;
+}) {
+  const d = useDataV2();
+  const [action, setAction] = useState<
+    'edit' | 'trial' | 'confirm' | 'end' | 'history'
+  >('history');
+  const [code, setCode] = useState(pair.pairCode);
+  const [target, setTarget] = useState(
+    pair.tankId ? pair.tankId + '|' + (pair.sectionId || 'main') : '',
+  );
+  const [date, setDate] = useState(calendarDay(new Date()));
+  const [reason, setReason] = useState<PairEndReason>('retired');
+  const [replacement, setReplacement] = useState('');
+  const [newCode, setNewCode] = useState('');
+  const [note, setNote] = useState(pair.notes || '');
+  const [history, setHistory] = useState<PairLifecycleEvent[]>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const op = useRef(operationId());
+  const options = d.current.rows
+    .filter(
+      (r) =>
+        r.isActive &&
+        r.slot &&
+        (r.usage === 'Boş' ||
+          (r.tankId === pair.tankId && r.slot === (pair.sectionId || 'main'))),
+    )
+    .map((r) => ({
+      id: r.tankId + '|' + r.slot,
+      name: r.code + ' · ' + r.roomName,
+    }));
+  const fish = d.fish.rows
+    .filter((f) => f.id)
+    .map((f) => ({ id: f.id!, name: f.name }));
+  const replacing = reason === 'male_replaced' || reason === 'female_replaced';
+  async function save() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      if (action === 'edit') {
+        if (!target) throw Error('Tank seçin.');
+        await breedingService.savePair(pair.id, {
+          ...destination(target),
+          pairCode: code,
+          maleFishId: pair.maleFishId,
+          femaleFishId: pair.femaleFishId,
+          isActive: pair.isActive,
+          notes: note,
+        });
+      } else if (action === 'trial' || action === 'confirm')
+        await breedingService.setPairTrial(
+          pair.id,
+          action === 'trial' ? 'start' : 'confirm',
+          date,
+          note,
+        );
+      else if (action === 'end') {
+        if (replacing && (!replacement || !newCode.trim() || !target))
+          throw Error('Yeni eş, kod ve tank gerekli.');
+        await breedingService.endPair(pair.id, op.current, {
+          date,
+          reason,
+          note,
+          ...(replacing
+            ? {
+                replacement: {
+                  ...destination(target),
+                  pairCode: newCode,
+                  maleFishId:
+                    reason === 'male_replaced' ? replacement : pair.maleFishId,
+                  femaleFishId:
+                    reason === 'female_replaced'
+                      ? replacement
+                      : pair.femaleFishId,
+                  isActive: true,
+                  notes: note,
+                },
+              }
+            : {}),
+        });
+      }
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      title={pair.pairCode + ' · Çift işlemleri'}
+      busy={busy}
+      onClose={onClose}
+    >
+      <View style={ui.row}>
+        <Btn
+          label="Geçmiş"
+          alt={action !== 'history'}
+          onPress={() => setAction('history')}
+        />
+        {pair.isActive && (
+          <>
+            <Btn
+              label="Düzenle"
+              alt={action !== 'edit'}
+              onPress={() => setAction('edit')}
+            />
+            {!pair.trialStartedOn && (
+              <Btn
+                label="Deneme başlat"
+                alt
+                onPress={() => setAction('trial')}
+              />
+            )}{' '}
+            {!!pair.trialStartedOn && !pair.trialConfirmedOn && (
+              <Btn
+                label="Üretime al"
+                alt
+                onPress={() => setAction('confirm')}
+              />
+            )}
+            <Btn
+              label="Kapat / eş değiştir"
+              alt
+              onPress={() => setAction('end')}
+            />
+          </>
+        )}
+      </View>
+      {action === 'history' ? (
+        <>
+          <Text style={ui.label}>
+            {pair.maleFishName} / {pair.femaleFishName}
+          </Text>
+          <Text style={ui.muted}>
+            {pair.isActive ? 'Aktif' : 'Kapalı · ' + (pair.endedOn || '')}
+          </Text>
+          <Btn
+            label="Eşleşme geçmişini getir"
+            alt
+            disabled={busy}
+            onPress={async () => {
+              setBusy(true);
+              try {
+                setHistory(await breedingService.getPairHistory(pair.id));
+              } catch (e) {
+                setError(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+          {history?.map((h) => (
+            <Card key={h.id}>
+              <Text style={ui.label}>
+                {h.date} · {h.type}
+              </Text>
+              <Text style={ui.text}>{h.note}</Text>
+            </Card>
+          ))}
+          {d.batches.rows
+            .filter((b) => b.pairId === pair.id || b.sourcePairId === pair.id)
+            .map((b) => (
+              <Card key={b.id}>
+                <Text style={ui.label}>
+                  {b.eggCollectedOn} · {b.fishTypeName}
+                </Text>
+                <Text style={ui.muted}>
+                  {batchCount(b)} · {b.stage}
+                </Text>
+              </Card>
+            ))}
+        </>
+      ) : (
+        <>
+          {action === 'edit' && (
+            <>
+              <Field label="Çift kodu" value={code} onChangeText={setCode} />
+              <Choice
+                label="Tank"
+                value={target}
+                options={options}
+                onChange={setTarget}
+              />
+            </>
+          )}
+          {action !== 'edit' && (
+            <Field label="İşlem tarihi" value={date} onChangeText={setDate} />
+          )}{' '}
+          {action === 'end' && (
+            <>
+              <Choice
+                label="Neden"
+                value={reason}
+                options={[
+                  { id: 'retired', name: 'Üretimden çıkarıldı' },
+                  { id: 'death', name: 'Ölüm' },
+                  { id: 'sold', name: 'Satış' },
+                  { id: 'male_replaced', name: 'Erkek değişimi' },
+                  { id: 'female_replaced', name: 'Dişi değişimi' },
+                ]}
+                onChange={(v) => setReason(v as PairEndReason)}
+              />
+              {replacing && (
+                <>
+                  <Field
+                    label="Yeni çift kodu"
+                    value={newCode}
+                    onChangeText={setNewCode}
+                  />
+                  <Choice
+                    label="Yeni eş"
+                    value={replacement}
+                    options={fish}
+                    onChange={setReplacement}
+                  />
+                  <Choice
+                    label="Tank"
+                    value={target}
+                    options={options}
+                    onChange={setTarget}
+                  />
+                </>
+              )}
+            </>
+          )}
+          <Field label="Not" value={note} onChangeText={setNote} />
+          <Btn
+            label="Kaydet"
+            disabled={busy || !d.ready}
+            onPress={() =>
+              action === 'end'
+                ? Alert.alert(
+                    'Eşleşme kapanacak',
+                    'Geçmiş korunur. Devam edilsin mi?',
+                    [{ text: 'Vazgeç' }, { text: 'Devam', onPress: save }],
+                  )
+                : save()
+            }
+          />
+        </>
+      )}
+      {!!error && <Text style={ui.error}>{error}</Text>}
     </Dialog>
   );
 }

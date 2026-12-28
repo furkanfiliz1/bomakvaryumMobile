@@ -1,8 +1,8 @@
-import React, { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
-import { useDataV2, operationId } from './data';
-import { Btn, Card, Choice, Dialog, Field, Page, ui, money } from './ui';
-import { errorMessage, parseNumber, stocksInSection } from './model';
+import React, { useRef, useState } from "react";
+import { Text, View } from "react-native";
+import { useDataV2, operationId } from "./data";
+import { Btn, Card, Choice, Dialog, Field, Page, ui, money } from "./ui";
+import { errorMessage, parseNumber, stocksInSection } from "./model";
 import {
   destination,
   gradeLabel,
@@ -11,19 +11,25 @@ import {
   resolveSection,
   portion,
   stockLabel,
-} from '../utils/partitions';
-import { matchesTankSearch, type TankListRow } from '../utils/tankList';
-import { receive, recount, distribute } from '../services/stockMovementService';
-import { tankService } from '../services/tankService';
-import type { TankStock } from '../types/tank';
-import type { CartInputs } from '../utils/saleCart';
-import { countAlerts } from '../utils/dashboardAlerts';
-import { growthForecast } from '../utils/growthForecast';
-import { calendarDay } from '../utils/reportPeriod';
-import { stockPurpose } from '../utils/stockPurpose';
+} from "../utils/partitions";
+import { matchesTankSearch, type TankListRow } from "../utils/tankList";
+import {
+  receive,
+  recount,
+  distribute,
+  setStockPurpose,
+  type Output,
+} from "../services/stockMovementService";
+import { tankService } from "../services/tankService";
+import type { TankStock } from "../types/tank";
+import type { CartInputs } from "../utils/saleCart";
+import { countAlerts } from "../utils/dashboardAlerts";
+import { growthForecast } from "../utils/growthForecast";
+import { calendarDay } from "../utils/reportPeriod";
+import { stockPurpose } from "../utils/stockPurpose";
 
 export type AddToCart = (stock: TankStock, inputs: CartInputs) => void;
-type Action = 'entry' | 'count' | 'move' | 'sell';
+type Action = "entry" | "count" | "move" | "sell" | "purpose";
 export function StockForm({
   action,
   row,
@@ -38,80 +44,93 @@ export function StockForm({
   addToCart: AddToCart;
 }) {
   const data = useDataV2();
-  const [fish, setFish] = useState('');
-  const [grade, setGrade] = useState(stock?.grade || 'Satış');
+  const [fish, setFish] = useState("");
+  const [grade, setGrade] = useState(stock?.grade || "Satış");
   const [qty, setQty] = useState(
-    action === 'count' ? String(stock?.quantity || 0) : '',
+    action === "count" ? String(stock?.quantity || 0) : "",
   );
-  const [kind, setKind] = useState(stock?.estimated ? 'estimated' : 'exact');
+  const [kind, setKind] = useState(stock?.estimated ? "estimated" : "exact");
   const [price, setPrice] = useState(String(stock?.estimatedPrice || 0));
-  const [loss, setLoss] = useState('0');
-  const [target, setTarget] = useState(row.tankId + '|' + row.slot);
-  const [purpose, setPurpose] = useState('sale');
-  const [gift, setGift] = useState('0');
+  const [loss, setLoss] = useState("0");
+  const [target, setTarget] = useState(row.tankId + "|" + row.slot);
+  const [purpose, setPurpose] = useState(stockPurpose(stock || {}));
+  const [outputs, setOutputs] = useState<Output[]>([]);
+  const [moveNote, setMoveNote] = useState("");
+  const [colony, setColony] = useState(false);
+  const [gift, setGift] = useState("0");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const op = useRef(operationId());
   const pending = useRef(false);
   const targets = data.current.rows
     .filter((r) => r.isActive && r.slot)
     .map((r) => ({
-      id: r.tankId + '|' + r.slot,
-      name: r.code + ' · ' + r.roomName,
+      id: r.tankId + "|" + r.slot,
+      name: r.code + " · " + r.roomName,
     }));
   const submit = async () => {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
-    setError('');
+    setError("");
     try {
       const n =
-        kind === 'unknown' && action === 'entry' ? 0 : parseNumber(qty, true);
-      if (action === 'entry') {
+        action === "purpose" || (action === "move" && outputs.length > 0)
+          ? 0
+          : kind === "unknown" && action === "entry"
+            ? 0
+            : parseNumber(qty, true);
+      if (action === "entry") {
         const f = data.fish.rows.find((x) => x.id === fish);
-        if (!f?.id) throw Error('Balık türü seçin.');
+        if (!f?.id) throw Error("Balık türü seçin.");
         await receive(
           {
             tankId: row.tankId,
             sectionId: row.slot!,
             fishTypeId: f.id,
             fishTypeName: f.name,
-            categoryName: f.categoryName || '',
+            categoryName: f.categoryName || "",
             grade,
             quantity: n,
-            estimated: kind === 'estimated',
-            unknown: kind === 'unknown',
-            origin: 'own',
-            purpose: purpose === 'breeding' ? 'breeding' : 'sale',
+            estimated: kind === "estimated",
+            unknown: kind === "unknown",
+            origin: "own",
+            purpose: purpose === "breeding" ? "breeding" : "sale",
+            colony: purpose === "breeding" && colony,
             unitCost: 0,
             estimatedPrice: parseNumber(price),
           },
           op.current,
         );
-      } else if (!stock) throw Error('Stok seçin.');
-      else if (action === 'count')
+      } else if (!stock) throw Error("Stok seçin.");
+      else if (action === "purpose")
+        await setStockPurpose(stock, purpose, op.current);
+      else if (action === "count")
         await recount(
           stock,
           n,
           parseNumber(loss, true),
-          kind === 'estimated',
+          kind === "estimated",
           parseNumber(price),
           op.current,
         );
-      else if (action === 'move')
+      else if (action === "move")
         await distribute(
           [stock],
-          [
-            {
-              ...destination(target),
-              grade,
-              quantity: n,
-              estimated: !!stock.estimated,
-            },
-          ],
-          0,
+          outputs.length
+            ? outputs
+            : [
+                {
+                  ...destination(target),
+                  grade,
+                  quantity: n,
+                  estimated: !!stock.estimated,
+                },
+              ],
+          outputs.length ? parseNumber(loss, true) : 0,
           op.current,
-          true,
+          !outputs.length,
+          moveNote,
         );
       else
         addToCart(stock, {
@@ -130,22 +149,24 @@ export function StockForm({
   return (
     <Dialog
       title={
-        action === 'entry'
-          ? 'Stok ekle'
-          : action === 'count'
-            ? 'Sayım / ölüm'
-            : action === 'move'
-              ? 'Taşı / boy değiştir'
-              : 'Sepete ekle'
+        action === "entry"
+          ? "Stok ekle"
+          : action === "count"
+            ? "Sayım / ölüm"
+            : action === "move"
+              ? "Taşı / boy değiştir"
+              : action === "purpose"
+                ? "Kullanım amacı"
+                : "Sepete ekle"
       }
       onClose={onClose}
       busy={busy}
     >
       <Text style={ui.label}>
         {row.code}
-        {stock ? ' · ' + stock.fishTypeName : ''}
+        {stock ? " · " + stock.fishTypeName : ""}
       </Text>
-      {action === 'entry' && (
+      {action === "entry" && (
         <>
           <Choice
             label="Tür"
@@ -163,22 +184,53 @@ export function StockForm({
             label="Kullanım amacı"
             value={purpose}
             options={[
-              { id: 'sale', name: 'Satış' },
-              { id: 'breeding', name: 'Damızlık' },
+              { id: "sale", name: "Satış" },
+              { id: "breeding", name: "Damızlık" },
             ]}
-            onChange={setPurpose}
+            onChange={(v) => setPurpose(v === "breeding" ? "breeding" : "sale")}
           />
         </>
       )}
-      {(action === 'entry' || action === 'move') && (
+      {action === "purpose" && (
+        <Choice
+          label="Kullanım amacı"
+          value={purpose}
+          options={[
+            { id: "sale", name: "Satış" },
+            { id: "breeding", name: "Damızlık" },
+          ]}
+          onChange={(v) => setPurpose(v === "breeding" ? "breeding" : "sale")}
+        />
+      )}
+      {action === "entry" && purpose === "breeding" && (
+        <Choice
+          label="Damızlık grubu"
+          value={colony ? "colony" : "single"}
+          options={[
+            { id: "single", name: "Bireysel" },
+            { id: "colony", name: "Koloni" },
+          ]}
+          onChange={(v) => setColony(v === "colony")}
+        />
+      )}
+      {(action === "entry" || action === "move") && (
         <Choice
           label="Boy"
           value={grade}
           options={grades.map((g) => ({ id: g, name: gradeLabel(g) }))}
-          onChange={setGrade}
+          onChange={(g) => {
+            setGrade(g);
+            if (action === "entry")
+              setPrice(
+                String(
+                  data.fish.rows.find((f) => f.id === fish)?.gradePrices?.[g] ||
+                    0,
+                ),
+              );
+          }}
         />
       )}
-      {action === 'move' && (
+      {action === "move" && (
         <Choice
           label="Hedef bölüm"
           value={target}
@@ -186,30 +238,94 @@ export function StockForm({
           onChange={setTarget}
         />
       )}
-      {(action === 'entry' || action === 'count') && (
+      {(action === "entry" || action === "count") && (
         <Choice
           label="Sayım türü"
           value={kind}
           options={[
-            { id: 'exact', name: 'Net' },
-            { id: 'estimated', name: 'Tahmini' },
-            ...(action === 'entry'
-              ? [{ id: 'unknown', name: 'Sayılmadı' }]
+            { id: "exact", name: "Net" },
+            { id: "estimated", name: "Tahmini" },
+            ...(action === "entry"
+              ? [{ id: "unknown", name: "Sayılmadı" }]
               : []),
           ]}
           onChange={setKind}
         />
       )}
-      {!(action === 'entry' && kind === 'unknown') && (
+      {action !== "purpose" && !(action === "entry" && kind === "unknown") && (
         <Field
-          label={action === 'count' ? 'Ölüm öncesi toplam adet' : 'Adet'}
+          label={action === "count" ? "Ölüm öncesi toplam adet" : "Adet"}
           value={qty}
           onChangeText={setQty}
           keyboardType="number-pad"
           editable={!busy}
         />
       )}
-      {action === 'count' && (
+      {action === "move" && stock && (
+        <>
+          <Btn
+            label="+ Dağıtım hedefi"
+            alt
+            onPress={() => {
+              try {
+                const n = parseNumber(qty, true);
+                if (n <= 0) throw Error("Pozitif adet girin.");
+                setOutputs((old) => [
+                  ...old,
+                  {
+                    ...destination(target),
+                    grade,
+                    quantity: n,
+                    estimated: !!stock.estimated,
+                  },
+                ]);
+                setQty("");
+                setError("");
+              } catch (e) {
+                setError(errorMessage(e));
+              }
+            }}
+          />
+          {outputs.map((o, i) => (
+            <View key={i} style={ui.between}>
+              <Text style={ui.text}>
+                {
+                  targets.find((t) => t.id === o.tankId + "|" + o.sectionId)
+                    ?.name
+                }{" "}
+                · {gradeLabel(o.grade)} · {o.quantity}
+              </Text>
+              <Btn
+                label="Kaldır"
+                alt
+                onPress={() =>
+                  setOutputs((old) => old.filter((_, j) => j !== i))
+                }
+              />
+            </View>
+          ))}
+          {!!outputs.length && (
+            <>
+              <Text style={ui.muted}>
+                Dağıtım: {outputs.reduce((n, o) => n + o.quantity, 0)} /{" "}
+                {stock.quantity}. Net stok tamamen dağıtılmalı.
+              </Text>
+              <Field
+                label="Kayıp"
+                value={loss}
+                onChangeText={setLoss}
+                keyboardType="number-pad"
+              />
+              <Field
+                label="Sayım farkı açıklaması"
+                value={moveNote}
+                onChangeText={setMoveNote}
+              />
+            </>
+          )}
+        </>
+      )}
+      {action === "count" && (
         <Field
           label="Ölüm adedi"
           value={loss}
@@ -218,7 +334,7 @@ export function StockForm({
           editable={!busy}
         />
       )}
-      {action === 'sell' && (
+      {action === "sell" && (
         <Field
           label="Hediye adedi"
           value={gift}
@@ -227,10 +343,10 @@ export function StockForm({
           editable={!busy}
         />
       )}
-      {action !== 'move' && (
+      {action !== "move" && action !== "purpose" && (
         <Field
           label={
-            action === 'sell' ? 'Birim satış fiyatı' : 'Tahmini birim fiyat'
+            action === "sell" ? "Birim satış fiyatı" : "Tahmini birim fiyat"
           }
           value={price}
           onChangeText={setPrice}
@@ -238,10 +354,10 @@ export function StockForm({
           editable={!busy}
         />
       )}
-      {error !== '' && <Text style={ui.error}>{error}</Text>}
+      {error !== "" && <Text style={ui.error}>{error}</Text>}
       <Btn
         label={
-          busy ? 'İşleniyor…' : action === 'sell' ? 'Sepete ekle' : 'Kaydet'
+          busy ? "İşleniyor…" : action === "sell" ? "Sepete ekle" : "Kaydet"
         }
         onPress={submit}
         disabled={busy || !data.ready || !row.isActive}
@@ -267,15 +383,15 @@ export function TankDetail({
   const tank = current.tanks.find((t) => t.id === row.tankId);
   const stocks =
     tank && row.slot ? stocksInSection(current.stocks, tank, row.slot) : [];
-  const [action, setAction] = useState<{ action: Action; stock?: TankStock }>(
-    initialEntry && ready && row.isActive ? { action: 'entry' } : undefined,
-  );
-  const [error, setError] = useState('');
+  const [action, setAction] = useState<
+    { action: Action; stock?: TankStock } | undefined
+  >(initialEntry && ready && row.isActive ? { action: "entry" } : undefined);
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const inPart = (r: { tankId?: string | null; sectionId?: string }) =>
     r.tankId === row.tankId &&
     !!tank &&
-    resolveSection(tank, r.sectionId || 'main')?.id === row.slot;
+    resolveSection(tank, r.sectionId || "main")?.id === row.slot;
   if (!live || !tank)
     return (
       <Dialog title={row.code} onClose={onClose}>
@@ -301,10 +417,10 @@ export function TankDetail({
         <Btn
           label="+ Stok"
           disabled={!ready || !live.isActive}
-          onPress={() => setAction({ action: 'entry' })}
+          onPress={() => setAction({ action: "entry" })}
         />
         <Btn
-          label={fry ? 'Yavru tankı ✓' : 'Yavru tankı yap'}
+          label={fry ? "Yavru tankı ✓" : "Yavru tankı yap"}
           alt
           disabled={busy || !ready || !live.isActive}
           onPress={async () => {
@@ -323,7 +439,7 @@ export function TankDetail({
           }}
         />
       </View>
-      {error !== '' && <Text style={ui.error}>{error}</Text>}
+      {error !== "" && <Text style={ui.error}>{error}</Text>}
       {stocks.map((s) => (
         <Card key={s.id}>
           <View style={ui.between}>
@@ -337,20 +453,20 @@ export function TankDetail({
             <Btn
               alt
               label="Sayım / ölüm"
-              onPress={() => setAction({ action: 'count', stock: s })}
+              onPress={() => setAction({ action: "count", stock: s })}
             />
             <Btn
               alt
               label="Taşı / boy"
               disabled={!!s.unknown || !s.quantity}
-              onPress={() => setAction({ action: 'move', stock: s })}
+              onPress={() => setAction({ action: "move", stock: s })}
             />
             <Btn
               label="Sat"
               disabled={
-                !!s.unknown || !s.quantity || stockPurpose(s) === 'breeding'
+                !!s.unknown || !s.quantity || stockPurpose(s) === "breeding"
               }
-              onPress={() => setAction({ action: 'sell', stock: s })}
+              onPress={() => setAction({ action: "sell", stock: s })}
             />
           </View>
         </Card>
@@ -366,14 +482,14 @@ export function TankDetail({
           </Card>
         ))}
       {batches.rows
-        .filter((b) => b.stage !== 'closed' && inPart(b))
+        .filter((b) => b.stage !== "closed" && inPart(b))
         .map((b) => (
           <Card key={b.id}>
             <Text style={ui.label}>
-              {b.fishTypeName} · {b.stage === 'eggs' ? 'Yumurta' : 'Yavru'}
+              {b.fishTypeName} · {b.stage === "eggs" ? "Yumurta" : "Yavru"}
             </Text>
             <Text style={ui.muted}>
-              {b.eggCollectedOn} · {b.quantity ?? 'Sayılmadı'}
+              {b.eggCollectedOn} · {b.quantity ?? "Sayılmadı"}
             </Text>
           </Card>
         ))}
@@ -382,17 +498,17 @@ export function TankDetail({
 }
 export function TanksScreen({
   addToCart,
-  initialFilter = 'all',
+  initialFilter = "all",
   intent: initialIntent,
 }: {
   addToCart: AddToCart;
-  initialFilter?: 'all' | 'count' | 'grade';
-  intent?: 'sell' | 'entry';
+  initialFilter?: "all" | "count" | "grade";
+  intent?: "sell" | "entry";
 }) {
   const { current, ready, error, movements } = useDataV2();
   const [intent, setIntent] = useState(initialIntent);
-  const [query, setQuery] = useState('');
-  const [room, setRoom] = useState('');
+  const [query, setQuery] = useState("");
+  const [room, setRoom] = useState("");
   const [filter, setFilter] = useState<string>(initialFilter);
   const [selected, setSelected] = useState<TankListRow>();
   const [limit, setLimit] = useState(40);
@@ -409,25 +525,25 @@ export function TanksScreen({
     s: { tankId?: string; sectionId?: string },
   ) =>
     s.tankId === r.tankId &&
-    resolveSection(r, s.sectionId || 'main')?.id === r.slot;
+    resolveSection(r, s.sectionId || "main")?.id === r.slot;
   const rows = current.rows.filter(
     (r) =>
       (!intent || (r.isActive && !!r.slot)) &&
-      (intent !== 'sell' ||
+      (intent !== "sell" ||
         current.stocks.some(
           (s) =>
             !s.unknown &&
             s.quantity > 0 &&
-            stockPurpose(s) !== 'breeding' &&
+            stockPurpose(s) !== "breeding" &&
             matchesAlert(r, s),
         )) &&
       (!room || r.roomId === room) &&
       matchesTankSearch(r, query) &&
-      (filter === 'all' ||
-        (filter === 'empty' && r.usage === 'Boş' && r.isActive) ||
-        (filter === 'occupied' && r.usage !== 'Boş') ||
-        (filter === 'count' && alerts.some((s) => matchesAlert(r, s))) ||
-        (filter === 'grade' &&
+      (filter === "all" ||
+        (filter === "empty" && r.usage === "Boş" && r.isActive) ||
+        (filter === "occupied" && r.usage !== "Boş") ||
+        (filter === "count" && alerts.some((s) => matchesAlert(r, s))) ||
+        (filter === "grade" &&
           gradeAlerts.some((s) =>
             current.stocks.some(
               (stock) => stock.id === s.id && matchesAlert(r, stock),
@@ -438,9 +554,9 @@ export function TanksScreen({
     <Page>
       {intent && (
         <Text style={ui.label}>
-          {intent === 'sell'
-            ? 'Satış için tank seç'
-            : 'Stok eklenecek tankı seç'}
+          {intent === "sell"
+            ? "Satış için tank seç"
+            : "Stok eklenecek tankı seç"}
         </Text>
       )}
       {intent && (
@@ -457,7 +573,7 @@ export function TanksScreen({
         </Text>
       </View>
       {!ready && (
-        <Text style={ui.muted}>{error || 'Yerleşim yükleniyor…'}</Text>
+        <Text style={ui.muted}>{error || "Yerleşim yükleniyor…"}</Text>
       )}
       {current.summary.missing > 0 && (
         <Text style={ui.error}>
@@ -477,21 +593,21 @@ export function TanksScreen({
         label="Oda"
         value={room}
         options={[
-          { id: '', name: 'Tüm odalar' },
+          { id: "", name: "Tüm odalar" },
           ...current.rooms.map((r) => ({
             id: r.id,
-            name: r.floor + ' · ' + r.name,
+            name: r.floor + " · " + r.name,
           })),
         ]}
         onChange={setRoom}
       />
       <View style={ui.row}>
         {[
-          { id: 'all', name: 'Tümü' },
-          { id: 'empty', name: 'Boş' },
-          { id: 'occupied', name: 'Dolu' },
-          { id: 'count', name: 'Sayım' },
-          ...(gradeAlerts.length ? [{ id: 'grade', name: 'Boylama' }] : []),
+          { id: "all", name: "Tümü" },
+          { id: "empty", name: "Boş" },
+          { id: "occupied", name: "Dolu" },
+          { id: "count", name: "Sayım" },
+          ...(gradeAlerts.length ? [{ id: "grade", name: "Boylama" }] : []),
         ].map((f) => (
           <Btn
             key={f.id}
@@ -514,7 +630,7 @@ export function TanksScreen({
               </Text>
             </View>
             <Btn
-              label={intent === 'entry' ? 'Stok ekle' : 'Aç'}
+              label={intent === "entry" ? "Stok ekle" : "Aç"}
               alt
               onPress={() => setSelected(r)}
             />
@@ -524,7 +640,7 @@ export function TanksScreen({
       {ready && !rows.length && (
         <Text style={ui.muted}>Bu filtrede bölüm yok.</Text>
       )}
-      {filter === 'all' && !query && !room && current.rooms.length > 0 && (
+      {filter === "all" && !query && !room && current.rooms.length > 0 && (
         <Card>
           <Text style={ui.label}>Oda bazlı kullanım</Text>
           {current.rooms.map((r) => (
@@ -543,7 +659,7 @@ export function TanksScreen({
       {selected && (
         <TankDetail
           row={selected}
-          initialEntry={intent === 'entry'}
+          initialEntry={intent === "entry"}
           onClose={() => setSelected(undefined)}
           addToCart={addToCart}
         />

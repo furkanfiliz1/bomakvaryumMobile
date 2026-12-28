@@ -8,7 +8,12 @@ import React, {
 import { collection, onSnapshot, doc, query, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { watchInventory, type InventoryView } from '../services/tankService';
-import type { BreedingPair, FryBatch } from '../types/breeding';
+import type {
+  BreedingPair,
+  FryBatch,
+  ProductionTaskState,
+} from '../types/breeding';
+import type { Supplier } from '../types/supplier';
 import type { Fish } from '../types/fish';
 import type { Customer } from '../types/customer';
 import type { Sale } from '../types/sale';
@@ -79,11 +84,15 @@ function useData() {
   const payments = useRows<Collection>('collections');
   const purchases = useRows<Purchase>('purchases');
   const purchasePayments = useRows<PurchasePayment>('purchase_payments');
-  const suppliers = useRows<{ id: string; name: string }>('suppliers');
+  const suppliers = useRows<Supplier & { id: string }>('suppliers');
+  const taskStates = useRows<ProductionTaskState>('productionTaskStates');
   const operators = useRows<{ id: string; username: string }>('users');
-  const categories = useRows<{ id: string; name: string; isActive?: boolean }>(
-    'expenseCategories',
-  );
+  const categories = useRows<{
+    id: string;
+    name: string;
+    description?: string;
+    isActive?: boolean;
+  }>('expenseCategories');
   const cash = useRows<CashTransaction>('cash_transactions');
   const [movements, setMovements] = useState<GrowthMovement[] | null>(null);
   useEffect(
@@ -129,6 +138,7 @@ function useData() {
     purchases,
     purchasePayments,
     suppliers,
+    taskStates,
     operators,
     categories,
     cash,

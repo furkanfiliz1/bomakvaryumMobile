@@ -1,10 +1,10 @@
 export const colors = {
   primary: {
-    main: '#0c54ee',
-    900: '#07328F',
-    800: '#0A43BE',
-    700: '#0c54ee',
-    600: '#4945FF',
+    main: '#006da6',
+    900: '#062d51',
+    800: '#005782',
+    700: '#006da6',
+    600: '#008bd0',
     500: '#6d98f5',
     400: '#AFC6FA',
     300: '#DBE5FD',
@@ -23,8 +23,8 @@ export const colors = {
     100: '#F8FAFC',
   },
   dark: {
-    900: '#130F26',
-    800: '#423f51',
+    900: '#061d34',
+    800: '#102c48',
     700: '#716F7D',
   },
   secondary: {
@@ -91,5 +91,5 @@ export const colors = {
     black: '#000',
     white: '#fff',
   },
-  background: '#f5f6fa',
+  background: '#f1f6f9',
 };
