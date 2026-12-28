@@ -56,3 +56,7 @@ iOS gerçek cihaz ve selectbox regresyonu ayrı test edilecek. Android debug dı
 - 3D önizlemede genel bakış ve perspektif gezinme, yakın düzlem kırpma, joystick, mini harita ve seçilebilir tanklar var. Donanım hızlandırmalı gerçek zamanlı 3D motoru, çarpışma, balık animasyonu, yön kilidi, performans ve fiziksel cihaz doğrulaması bekliyor.
 - Mobil test modu yalnız doğrulanmış test Firebase projesiyle çalışır. Ayrı işletme APK'sı için yeni Firebase projesi, Firebase Auth hesabı, Firestore kuralları ve bağımsız işletme/kasa operatörü kurulmalı; o proje için istemci konfigürasyonu ayrı, yerel build girdisi olacak. Canlı config veya imza anahtarları Git'e konmamalı. Bu aşamada release kilidi kaldırılmadı.
 - Windows'ta test: `npm run test:v2`, `npm run lint`, `npm test -- --runInBand`, `npm run android`. İşlem testlerini yalnız sentetik test kayıtları ile yap.
+
+## Bağımsız işletme profili hazırlığı
+
+`.mobile-release.example.json` şablonunu `.mobile-release.local.json` olarak yerelde kopyala. Yeni işletmenin Firebase console'daki public istemci konfigürasyonunu ve o işletmenin kasa operatörü belge kimliğini gir. `node scripts/validate-firebase-profile.cjs` yalnız biçim ve proje ayrımını doğrular; hiçbir Firebase verisi okumaz/yazmaz ve APK üretmez. Mevcut canlı ve ortak test projeleri reddedilir; özel servis hesabı anahtarları kabul edilmez. Release kilidi native test, bağımsız kurallar ve imza doğrulanana kadar devam eder.

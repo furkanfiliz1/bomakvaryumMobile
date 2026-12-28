@@ -1,0 +1,12 @@
+{
+  "expectedProjectId": "your-independent-project",
+  "shopOperatorId": "your-shop-operator-document-id",
+  "firebase": {
+    "apiKey": "",
+    "authDomain": "your-independent-project.firebaseapp.com",
+    "projectId": "your-independent-project",
+    "appId": "",
+    "messagingSenderId": "",
+    "storageBucket": "your-independent-project.firebasestorage.app"
+  }
+}
