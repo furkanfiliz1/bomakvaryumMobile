@@ -9,6 +9,17 @@ import {
 } from '../utils/tankList';
 import { resolveSection } from '../utils/partitions';
 
+export function selectableRooms(
+  plan?: import('../types/layout').Plan,
+  floorId?: string,
+) {
+  return (plan?.rooms || []).filter(
+    (area) =>
+      area.kind === 'room' &&
+      (floorId === undefined || area.floorId === floorId),
+  );
+}
+
 export function currentInventory(
   view: InventoryView,
   pairs: BreedingPair[],
@@ -31,12 +42,15 @@ export function currentInventory(
     tankListRows(tanks, stocks, pairs, batches, view.published),
     'current',
   );
+  const rooms = roomTankAnalysis(rows, view.published);
+  const roomIds = new Set(selectableRooms(view.published?.plan).map((r) => r.id));
   return {
     tanks,
     stocks,
     rows,
     summary: tankListSummary(rows, view.published),
-    rooms: roomTankAnalysis(rows, view.published),
+    rooms,
+    roomOptions: rooms.filter((r) => roomIds.has(r.id)),
   };
 }
 export function stocksInSection(

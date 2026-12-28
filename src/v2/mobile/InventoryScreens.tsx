@@ -814,7 +814,7 @@ export function TanksScreen({
         value={room}
         options={[
           { id: '', name: 'Tüm odalar' },
-          ...current.rooms.map((r) => ({
+          ...current.roomOptions.map((r) => ({
             id: r.id,
             name: r.floor + ' · ' + r.name,
           })),

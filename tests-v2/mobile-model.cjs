@@ -59,3 +59,25 @@ test('report export quotes separators, escapes formulas and includes every row',
  const out=reportText([{label:'=A1',value:'1;2',detail:'a"b'},{label:'D2',value:'3',detail:'a\nb'}]);
  assert.equal(out.split('\r\n').length,3);assert.ok(out.includes(`"'=A1";"1;2";"a""b"`));
 });
+
+test('room choices exclude other zones on each floor without hiding inventory', () => {
+  const { selectableRooms, currentInventory } = store().load('src/v2/mobile/model.ts');
+  const rooms = ['corridor', 'stairs', 'pool', 'void', 'storage', 'room'].map(kind =>
+    ({ id: kind, name: kind, kind, floorId: 'a' }));
+  rooms.push({ id: 'nursery', name: 'Yavru', kind: 'room', floorId: 'b' });
+  const plan = {
+    rooms, floors: [], racks: [{ id: 's', roomId: 'pool' }, { id: 'd', roomId: 'room' }],
+    tanks: [{ id: 't', rackId: 's' }, { id: 't2', rackId: 'd' }],
+  };
+  assert.deepEqual(Array.from(selectableRooms(plan, 'a'), r => r.id), ['room']);
+  assert.deepEqual(Array.from(selectableRooms(plan, 'b'), r => r.id), ['nursery']);
+  assert.equal(selectableRooms(plan, 'empty').length, 0);
+  const current = currentInventory({
+    published: { plan, inventoryId: 'live' },
+    tanks: plan.tanks.map(({id}) => ({id, name:id, code:id, isActive:true, inventoryId:'live'})),
+    stocks: [],
+  }, [], []);
+  assert.deepEqual(Array.from(current.roomOptions, r => r.id), ['room']);
+  assert.equal(current.summary.physical, 2);
+  assert.equal(current.rooms.length, 2);
+});

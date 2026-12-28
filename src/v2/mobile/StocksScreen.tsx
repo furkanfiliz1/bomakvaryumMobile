@@ -144,7 +144,7 @@ export function StocksScreen({
             value={room}
             options={[
               { id: '', name: 'Tüm odalar' },
-              ...d.current.rooms.map((r) => ({ id: r.id, name: r.name })),
+              ...d.current.roomOptions.map((r) => ({ id: r.id, name: r.name })),
             ]}
             onChange={setRoom}
           />

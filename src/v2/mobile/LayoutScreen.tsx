@@ -24,6 +24,7 @@ import { useDataV2 } from './data';
 import { Btn, Card, Choice, Page, ui } from './ui';
 import { TankDetail, type AddToCart } from './InventoryScreens';
 import type { TankListRow } from '../utils/tankList';
+import { selectableRooms } from './model';
 import { extent } from '../utils/layout';
 import { gradeLabel, portion } from '../utils/partitions';
 
@@ -50,9 +51,12 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   const [selected, setSelected] = useState<TankListRow>();
   const [physical, setPhysical] = useState('');
   const size = useWindowDimensions();
+  const roomsInPlan = selectableRooms(plan);
   const activeFloor =
-    plan?.floors.find((f) => f.id === floor) || plan?.floors[0];
-  const rooms = plan?.rooms.filter((r) => r.floorId === activeFloor?.id) || [];
+    plan?.floors.find((f) => f.id === floor) ||
+    plan?.floors.find((f) => roomsInPlan.some((r) => r.floorId === f.id)) ||
+    plan?.floors[0];
+  const rooms = roomsInPlan.filter((r) => r.floorId === activeFloor?.id);
   const activeRoom = rooms.find((r) => r.id === room) || rooms[0];
   const racks = plan?.racks.filter((r) => r.roomId === activeRoom?.id) || [];
   const rackNames = useMemo(
@@ -305,15 +309,19 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
             setRoom('');
           }}
         />
-        <Choice
-          label="Oda"
-          value={activeRoom?.id || ''}
-          options={rooms.map((r) => ({ id: r.id, name: r.name }))}
-          onChange={setRoom}
-        />
+        {!!activeRoom && (
+          <Choice
+            label="Oda"
+            value={activeRoom.id}
+            options={rooms.map((r) => ({ id: r.id, name: r.name }))}
+            onChange={setRoom}
+          />
+        )}
       </View>
       {!activeRoom ? (
-        <Text style={ui.muted}>Yayınlanmış yerleşim yok.</Text>
+        <Text style={ui.muted}>
+          {activeFloor ? 'Bu katta oda yok.' : 'Yayınlanmış yerleşim yok.'}
+        </Text>
       ) : mode === '2d' ? (
         <Svg
           width={width}
@@ -632,7 +640,7 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
         </>
       )}
       {mode === '2d' &&
-        rackId &&
+        !!rackId &&
         roomTanks
           .filter((t) => t.rackId === rackId)
           .map((t) => (
