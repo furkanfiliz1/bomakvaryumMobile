@@ -35,3 +35,16 @@ npm run android
 7. `npm run lint`, `npm test -- --runInBand` ve gerçek Android debug build sonucunu ayrı kaydet. 
 
 iOS gerçek cihaz ve selectbox regresyonu ayrı test edilecek. Android debug dışında dağıtım yapılmaz.
+
+
+## İkinci paket — web V2 uyumluluğu
+
+- Web V2 kaynakları ayrı `src/v2` katmanında; önceki mobil ekranlar navigasyondan çıkarılmıştır. Eski kod silinmemiştir.
+- Fiziksel tank, bölüm, net/tahmini, ölüm ve stok işlemlerinde web kuralları kullanılır. Mobilde planda olmayan tanklar işlem dışıdır.
+- Özet, tanklar, üretim, satış ve diğer beş alt sekme. Aranabilir seçimler iç panel olarak açılır, iç içe seçim modalları kullanılmaz.
+- Sayım ve boylama uyarıları yalnız kayıt varsa gösterilir. Yumurta toplamı, satış, gider ve gelecek ay tahmini ayrıdır.
+- Sepet satışında hediye stoktan düşer; bekleyen işlem kimliği cihazda hesap bazlı saklanır.
+- Tahsilat kısmi/tam olarak aynı ödeme transaction'ı ile kaydedilir. Gider ve alış servisleri taşınmış olmakla birlikte tüm yönetim ekranları henüz yeni akışta yoktur.
+- Yerleşimde kat/oda/set seçimi ve fiziksel bölüme geçiş, SVG tabanlı üç boyutlu geometrik önizleme, joystick/kamera açısı/zoom/tam ekran prototipi vardır. Native/WebGL motoru, gerçek birinci şahıs çarpışma, gerçekçi su/balık, otomatik yön kilidi ve cihaz performansı henüz tamamlanmamıştır.
+- `npm run test:v2`: webden aktarılan iş kuralı testleri ile mobil plandaki kimlik, sayı ve işlem güvenliği testleri. Bu testler Firebase'e bağlanmaz.
+- Native tam tip kontrolü, Jest, ESLint, Android/iOS build ve gerçek cihaz testi gereklidir. Alış/gider girişleri, gelişmiş yavru/çift yönetimi, düzenleme/iptal, yönetim ekranları, APK release ayrı görevler olarak açık kalır.
