@@ -27,3 +27,21 @@ test('numeric fields reject blanks, fractional counts and negatives; accept deci
   const {parseNumber}=store().load('src/v2/mobile/model.ts');
   assert.equal(parseNumber('12,50'),12.5);assert.throws(()=>parseNumber(''));assert.throws(()=>parseNumber('2,5',true));assert.throws(()=>parseNumber('-1'));
 });
+test('expense retry does not duplicate expense or linked cash',async()=>{
+  const {state,load}=store();
+  const {expenseService}=load('src/v2/services/expenseService.ts');
+  const input={date:new Date(),category:'yem',amount:200,userId:'operator',userName:'Test',paymentType:'nakit'};
+  await expenseService.addExpense(input,undefined,'same-expense');
+  await expenseService.addExpense(input,undefined,'same-expense');
+  assert.equal(Object.keys(state).filter(k=>k.startsWith('expenses/')).length,1);
+  assert.equal(state['cash_transactions/expense-same-expense'].amount,200);
+});
+test('walking perspective clips near-plane intersections and does not project behind camera',()=>{
+  const {load}=store();const {projectFace,initialCamera,clipNear}=load('src/v2/mobile/sceneGeometry.ts');
+  const camera=initialCamera(0,0,'walk');
+  const behind=[{x:-1,y:1,z:-10},{x:1,y:1,z:-10},{x:1,y:2,z:-10}];
+  assert.equal(projectFace(behind,camera,1,300,300).points.length,0);
+  const poly=[{x:-10,y:0,z:3},{x:10,y:0,z:40},{x:10,y:10,z:40},{x:-10,y:10,z:3}];
+  assert.ok(clipNear(poly).every(p=>p.z>=12));
+  assert.ok(projectFace(poly,camera,1,300,300).points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
+});

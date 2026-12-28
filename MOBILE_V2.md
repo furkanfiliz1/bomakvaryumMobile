@@ -48,3 +48,11 @@ iOS gerçek cihaz ve selectbox regresyonu ayrı test edilecek. Android debug dı
 - Yerleşimde kat/oda/set seçimi ve fiziksel bölüme geçiş, SVG tabanlı üç boyutlu geometrik önizleme, joystick/kamera açısı/zoom/tam ekran prototipi vardır. Native/WebGL motoru, gerçek birinci şahıs çarpışma, gerçekçi su/balık, otomatik yön kilidi ve cihaz performansı henüz tamamlanmamıştır.
 - `npm run test:v2`: webden aktarılan iş kuralı testleri ile mobil plandaki kimlik, sayı ve işlem güvenliği testleri. Bu testler Firebase'e bağlanmaz.
 - Native tam tip kontrolü, Jest, ESLint, Android/iOS build ve gerçek cihaz testi gereklidir. Alış/gider girişleri, gelişmiş yavru/çift yönetimi, düzenleme/iptal, yönetim ekranları, APK release ayrı görevler olarak açık kalır.
+
+## Üçüncü paket — üretim, alış, finans ve kamera
+
+- Çift ekleme, yavru sayım/ölüm/taşıma/bölme, büyütmeye çıkış ve stoka aktarım için web transaction servisleri bağlandı.
+- Çok kalemli alış, tedarikçi ödemesi, gider girişi ve kasa görünümü eklendi. Gider için Firebase Auth hesabı yerine işletme operatörü açıkça seçilir. Şifre alanı UI durumuna veya loglara alınmaz.
+- 3D önizlemede genel bakış ve perspektif gezinme, yakın düzlem kırpma, joystick, mini harita ve seçilebilir tanklar var. Donanım hızlandırmalı gerçek zamanlı 3D motoru, çarpışma, balık animasyonu, yön kilidi, performans ve fiziksel cihaz doğrulaması bekliyor.
+- Mobil test modu yalnız doğrulanmış test Firebase projesiyle çalışır. Ayrı işletme APK'sı için yeni Firebase projesi, Firebase Auth hesabı, Firestore kuralları ve bağımsız işletme/kasa operatörü kurulmalı; o proje için istemci konfigürasyonu ayrı, yerel build girdisi olacak. Canlı config veya imza anahtarları Git'e konmamalı. Bu aşamada release kilidi kaldırılmadı.
+- Windows'ta test: `npm run test:v2`, `npm run lint`, `npm test -- --runInBand`, `npm run android`. İşlem testlerini yalnız sentetik test kayıtları ile yap.
