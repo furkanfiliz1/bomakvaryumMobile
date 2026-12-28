@@ -12,6 +12,11 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, {
   G,
@@ -48,6 +53,7 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   const [mode, setMode] = useState<'2d' | '3d'>('2d');
   const [full, setFull] = useState(false);
   const [rackId, setRackId] = useState('');
+  const [planViewport, setPlanViewport] = useState({ zoom: 1, x: 0, z: 0 });
   const [selected, setSelected] = useState<TankListRow>();
   const [physical, setPhysical] = useState('');
   const size = useWindowDimensions();
@@ -103,6 +109,7 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   useEffect(() => {
     setCamera(initialCamera(centerX, centerZ));
     setRackId('');
+    setPlanViewport({ zoom: 1, x: 0, z: 0 });
   }, [activeRoom?.id, centerX, centerZ]);
   const width = Math.max(
     280,
@@ -113,8 +120,84 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
     width / Math.max(1, roomBounds.w + 100),
     height / Math.max(1, roomBounds.d + 180),
   );
+  const baseUnits = Math.max(
+    (roomBounds.w + 40) / width,
+    (roomBounds.d + 40) / height,
+  );
+  const baseWidth = width * baseUnits;
+  const baseHeight = height * baseUnits;
+  const currentViewport = useRef(planViewport);
+  currentViewport.current = planViewport;
+  const pinchOrigin = useRef({ ...planViewport, focalX: 0, focalY: 0 });
+  const panOrigin = useRef(planViewport);
+  const canPan = planViewport.zoom > 1;
+  const planGesture = useMemo(() => {
+    const constrainViewport = (zoom: number, x: number, z: number) => {
+      const maxX = (baseWidth * (1 - 1 / zoom)) / 2;
+      const maxZ = (baseHeight * (1 - 1 / zoom)) / 2;
+      return {
+        zoom,
+        x: Math.max(-maxX, Math.min(maxX, x)),
+        z: Math.max(-maxZ, Math.min(maxZ, z)),
+      };
+    };
+    const pinch = Gesture.Pinch()
+      .runOnJS(true)
+      .onStart(({ focalX, focalY }) => {
+        pinchOrigin.current = { ...currentViewport.current, focalX, focalY };
+      })
+      .onUpdate(({ scale: factor, focalX, focalY }) => {
+        const origin = pinchOrigin.current;
+        const zoom = Math.max(1, Math.min(5, origin.zoom * factor));
+        setPlanViewport(
+          constrainViewport(
+            zoom,
+            origin.x +
+              baseUnits *
+                ((origin.focalX - width / 2) / origin.zoom -
+                  (focalX - width / 2) / zoom),
+            origin.z +
+              baseUnits *
+                ((origin.focalY - height / 2) / origin.zoom -
+                  (focalY - height / 2) / zoom),
+          ),
+        );
+      });
+    const pan = Gesture.Pan()
+      .enabled(canPan)
+      .maxPointers(1)
+      .minDistance(8)
+      .runOnJS(true)
+      .onStart(() => {
+        panOrigin.current = currentViewport.current;
+      })
+      .onUpdate(({ translationX, translationY, numberOfPointers }) => {
+        if (numberOfPointers !== 1) return;
+        const origin = panOrigin.current;
+        const units = baseUnits / origin.zoom;
+        setPlanViewport(
+          constrainViewport(
+            origin.zoom,
+            origin.x - translationX * units,
+            origin.z - translationY * units,
+          ),
+        );
+      });
+    return Gesture.Simultaneous(pinch, pan);
+  }, [baseWidth, baseHeight, baseUnits, canPan, width, height]);
+  const planWidth = baseWidth / planViewport.zoom;
+  const planHeight = baseHeight / planViewport.zoom;
+  const planViewBox = [
+    centerX + planViewport.x - planWidth / 2,
+    centerZ + planViewport.z - planHeight / 2,
+    planWidth,
+    planHeight,
+  ].join(' ');
   const eggs = useMemo(() => {
-    const locations = new Map<string, Map<string, number>>();
+    const locations = new Map<
+      string,
+      Map<string, { count: number; positions: number[] }>
+    >();
     for (const t of d.current.tanks) {
       const pending = d.batches.rows.filter(
         (b) =>
@@ -130,14 +213,23 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
               !b.productionReleased)),
       );
       if (!pending.length) continue;
-      const slots = new Set(
-        pending.map((b) => resolveSection(t, b.sectionId)?.id),
-      );
-      const offsets = new Map<string, number>();
+      const counts = new Map<string, number>();
+      for (const batch of pending) {
+        const slot = resolveSection(t, batch.sectionId)?.id;
+        if (slot) counts.set(slot, (counts.get(slot) || 0) + 1);
+      }
+      const offsets = new Map<string, { count: number; positions: number[] }>();
       let start = 0;
       for (const part of partitions(t)) {
-        if (slots.has(part.id))
-          offsets.set(part.id, (start + part.share / 2) / 10000);
+        const count = counts.get(part.id) || 0;
+        const visible = Math.min(count, 7);
+        if (visible) {
+          const positions = Array.from(
+            { length: visible },
+            (_, i) => (start + (part.share * (i + 0.5)) / visible) / 10000,
+          );
+          offsets.set(part.id, { count, positions });
+        }
         start += part.share;
       }
       if (offsets.size) locations.set(t.id!, offsets);
@@ -323,72 +415,85 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
           {activeFloor ? 'Bu katta oda yok.' : 'Yayınlanmış yerleşim yok.'}
         </Text>
       ) : mode === '2d' ? (
-        <Svg
-          width={width}
-          height={height}
-          viewBox={`${roomBounds.x - 20} ${roomBounds.z - 20} ${roomBounds.w + 40} ${roomBounds.d + 40}`}
-        >
-          <Polygon
-            points={activeRoom.outline.map((p) => p.x + ',' + p.z).join(' ')}
-            fill="#e2edf1"
-            stroke="#53778a"
-            strokeWidth={2}
-          />
-          {racks.map((r) => {
-            const sections = tankRows.filter((x) =>
-              plan?.tanks.some((t) => t.id === x.tankId && t.rackId === r.id),
-            );
-            const names = sections.map((s) => s.code);
-            const label =
-              rackNames[r.id] ||
-              (names.length
-                ? names[0] +
-                  (names.length > 1 ? '–' + names[names.length - 1] : '')
-                : r.name);
-            return (
-              <G
-                key={r.id}
-                transform={`translate(${r.x} ${r.z}) rotate(${r.angle})`}
-                onPress={() => setRackId(r.id)}
-              >
-                <Rect
-                  x={-r.w / 2}
-                  y={-r.d / 2}
-                  width={r.w}
-                  height={r.d}
-                  fill={
-                    rackId === r.id
-                      ? '#f2ba76'
-                      : tourRacks.includes(r)
-                        ? '#fce5bf'
-                        : '#a9cbd8'
-                  }
-                  stroke="#23657e"
+        <View>
+          <GestureDetector gesture={planGesture}>
+            <View collapsable={false}>
+              <Svg width={width} height={height} viewBox={planViewBox}>
+                <Polygon
+                  points={activeRoom.outline
+                    .map((p) => p.x + ',' + p.z)
+                    .join(' ')}
+                  fill="#e2edf1"
+                  stroke="#53778a"
                   strokeWidth={2}
                 />
-                <SvgText
-                  x={0}
-                  y={0}
-                  fontSize={Math.min(14, r.d * 0.27)}
-                  textAnchor="middle"
-                  fill="#163c54"
-                >
-                  {label}
-                </SvgText>
-                <SvgText
-                  x={0}
-                  y={r.d * 0.28}
-                  fontSize={Math.min(10, r.d * 0.2)}
-                  textAnchor="middle"
-                  fill="#163c54"
-                >
-                  {sections.filter((s) => s.usage !== 'Boş').length}/
-                  {sections.length}
-                </SvgText>
-              </G>
-            );
-          })}
-        </Svg>
+                {racks.map((r) => {
+                  const sections = tankRows.filter((x) =>
+                    plan?.tanks.some(
+                      (t) => t.id === x.tankId && t.rackId === r.id,
+                    ),
+                  );
+                  const names = sections.map((s) => s.code);
+                  const label =
+                    rackNames[r.id] ||
+                    (names.length
+                      ? names[0] +
+                        (names.length > 1 ? '–' + names[names.length - 1] : '')
+                      : r.name);
+                  return (
+                    <G
+                      key={r.id}
+                      transform={`translate(${r.x} ${r.z}) rotate(${r.angle})`}
+                      onPress={() => setRackId(r.id)}
+                    >
+                      <Rect
+                        x={-r.w / 2}
+                        y={-r.d / 2}
+                        width={r.w}
+                        height={r.d}
+                        fill={
+                          rackId === r.id
+                            ? '#f2ba76'
+                            : tourRacks.includes(r)
+                              ? '#fce5bf'
+                              : '#a9cbd8'
+                        }
+                        stroke="#23657e"
+                        strokeWidth={2}
+                      />
+                      <SvgText
+                        x={0}
+                        y={0}
+                        fontSize={Math.min(14, r.d * 0.27)}
+                        textAnchor="middle"
+                        fill="#163c54"
+                      >
+                        {label}
+                      </SvgText>
+                      <SvgText
+                        x={0}
+                        y={r.d * 0.28}
+                        fontSize={Math.min(10, r.d * 0.2)}
+                        textAnchor="middle"
+                        fill="#163c54"
+                      >
+                        {sections.filter((s) => s.usage !== 'Boş').length}/
+                        {sections.length}
+                      </SvgText>
+                    </G>
+                  );
+                })}
+              </Svg>
+            </View>
+          </GestureDetector>
+          {planViewport.zoom > 1 && (
+            <Btn
+              alt
+              label="Görünümü sıfırla"
+              onPress={() => setPlanViewport({ zoom: 1, x: 0, z: 0 })}
+            />
+          )}
+        </View>
       ) : (
         <View style={styles.scene} {...lookResponder.panHandlers}>
           <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
@@ -427,53 +532,56 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
                   />
                   {(index === 2 || index === 0) &&
                     p.length === 4 &&
-                    Array.from(eggs.get(t.id) || []).map(([slot, offset]) => {
-                      const u = index === 2 ? 1 - offset : offset;
-                      const pos = (axis: 'x' | 'y') =>
-                        ((1 - u) * (p[0][axis] + p[3][axis]) +
-                          u * (p[1][axis] + p[2][axis])) /
-                        2;
-                      const scaleTile = Math.max(
-                        0.18,
-                        Math.min(
-                          1.5,
-                          Math.abs(p[3].y - p[0].y) / 34,
-                          Math.abs(p[1].x - p[0].x) / 18,
-                        ),
-                      );
-                      return (
-                        <G
-                          key={slot}
-                          transform={
-                            'translate(' +
-                            pos('x') +
-                            ' ' +
-                            pos('y') +
-                            ') scale(' +
-                            scaleTile +
-                            ') rotate(23)'
-                          }
-                        >
-                          <Rect
-                            x={-3}
-                            y={-10}
-                            width={6}
-                            height={20}
-                            fill="#eab17a"
-                            stroke="#895123"
-                          />
-                          {[-6, -2, 2, 6].map((y) => (
-                            <Circle
-                              key={y}
-                              cx={0}
-                              cy={y}
-                              r={1}
-                              fill="#fff6cc"
-                            />
-                          ))}
-                        </G>
-                      );
-                    })}
+                    Array.from(eggs.get(t.id) || []).flatMap(
+                      ([slot, { positions }]) =>
+                        positions.map((offset, i) => {
+                          const u = index === 2 ? 1 - offset : offset;
+                          const pos = (axis: 'x' | 'y') =>
+                            ((1 - u) * (p[0][axis] + p[3][axis]) +
+                              u * (p[1][axis] + p[2][axis])) /
+                            2;
+                          const scaleTile = Math.max(
+                            0.18,
+                            Math.min(
+                              1.5,
+                              Math.abs(p[3].y - p[0].y) / 34,
+                              Math.abs(p[1].x - p[0].x) / 18,
+                            ),
+                          );
+                          return (
+                            <G
+                              key={slot + '-' + i}
+                              transform={
+                                'translate(' +
+                                pos('x') +
+                                ' ' +
+                                pos('y') +
+                                ') scale(' +
+                                scaleTile +
+                                ') rotate(23)'
+                              }
+                            >
+                              <Rect
+                                x={-3}
+                                y={-10}
+                                width={6}
+                                height={20}
+                                fill="#eab17a"
+                                stroke="#895123"
+                              />
+                              {[-6, -2, 2, 6].map((y) => (
+                                <Circle
+                                  key={y}
+                                  cx={0}
+                                  cy={y}
+                                  r={1}
+                                  fill="#fff6cc"
+                                />
+                              ))}
+                            </G>
+                          );
+                        }),
+                    )}
                   {index === 2 && (
                     <SvgText
                       x={cx}
@@ -688,9 +796,11 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
           ]}
           onRequestClose={() => setFull(false)}
         >
-          <SafeAreaView style={ui.page}>
-            <Page>{content}</Page>
-          </SafeAreaView>
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <SafeAreaView style={ui.page}>
+              <Page>{content}</Page>
+            </SafeAreaView>
+          </GestureHandlerRootView>
         </Modal>
       )}
       {!!physical && !selected && (
@@ -707,7 +817,8 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
                       r.code +
                       ' · ' +
                       (eggs.get(r.tankId)?.has(r.slot || 'main')
-                        ? 'Yumurta'
+                        ? (eggs.get(r.tankId)?.get(r.slot || 'main')?.count ||
+                            0) + ' fayans'
                         : r.usage)
                     }
                     onPress={() => {

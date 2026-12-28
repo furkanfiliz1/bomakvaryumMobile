@@ -1025,7 +1025,13 @@ export function FinanceScreen({
       .filter((p) => p.saleId === id)
       .reduce((n, p) => n + Number(p.collectedAmount || 0), 0);
   const unpaid = d.sales.rows.filter(
-    (s) => s.id && s.total - received(s.id) > 0.005,
+    (s) =>
+      s.id &&
+      s.total - received(s.id) > 0.005 &&
+      inPeriod(s.date, period) &&
+      s.customerName
+        .toLocaleLowerCase('tr')
+        .includes(query.toLocaleLowerCase('tr')),
   );
   const month = period;
   return (
@@ -1070,44 +1076,34 @@ export function FinanceScreen({
               Kalan{' '}
               {money(unpaid.reduce((n, s) => n + s.total - received(s.id), 0))}
             </Text>
-            {unpaid
-              .filter(
-                (s) =>
-                  inPeriod(s.date, period) &&
-                  s.customerName
-                    .toLocaleLowerCase('tr')
-                    .includes(query.toLocaleLowerCase('tr')),
-              )
-              .map((s) => (
-                <Card key={s.id}>
-                  <View style={ui.between}>
-                    <View>
-                      <Text style={ui.label}>{s.customerName}</Text>
-                      <Text style={ui.muted}>
-                        {displayDate(s.date)} ·{' '}
-                        {money(s.total - received(s.id))} kalan
-                      </Text>
-                    </View>
-                    <Btn label="Tahsilat" onPress={() => setSelected(s)} />
+            {unpaid.map((s) => (
+              <Card key={s.id}>
+                <View style={ui.between}>
+                  <View>
+                    <Text style={ui.label}>{s.customerName}</Text>
+                    <Text style={ui.muted}>
+                      {displayDate(s.date)} · {money(s.total - received(s.id))}{' '}
+                      kalan
+                    </Text>
                   </View>
-                  <Btn
-                    label={
-                      expanded === s.id ? 'Detayı kapat' : 'Satış detayları'
-                    }
-                    alt
-                    onPress={() =>
-                      setExpanded(expanded === s.id ? undefined : s.id)
-                    }
-                  />
-                  {expanded === s.id &&
-                    s.items?.map((i, k) => (
-                      <Text key={k} style={ui.text}>
-                        {i.fishName} · {i.quantity} adet + {i.gift || 0} hediye
-                        · {money(i.unitPrice)} · {money(i.total)}
-                      </Text>
-                    ))}
-                </Card>
-              ))}
+                  <Btn label="Tahsilat" onPress={() => setSelected(s)} />
+                </View>
+                <Btn
+                  label={expanded === s.id ? 'Detayı kapat' : 'Satış detayları'}
+                  alt
+                  onPress={() =>
+                    setExpanded(expanded === s.id ? undefined : s.id)
+                  }
+                />
+                {expanded === s.id &&
+                  s.items?.map((i, k) => (
+                    <Text key={k} style={ui.text}>
+                      {i.fishName} · {i.quantity} adet + {i.gift || 0} hediye ·{' '}
+                      {money(i.unitPrice)} · {money(i.total)}
+                    </Text>
+                  ))}
+              </Card>
+            ))}
           </>
         ))}
       {mode === 'collections' &&

@@ -303,6 +303,24 @@ export function StockForm({
               Tam dağıtım · {sources.reduce((n, s) => n + s.quantity, 0)} adet
             </Text>
           )}
+          <View style={ui.row}>
+            {data.current.rows
+              .filter((r) => r.isActive && r.slot && r.usage === 'Boş')
+              .sort(
+                (a, b) =>
+                  Number(b.roomId === row.roomId) -
+                  Number(a.roomId === row.roomId),
+              )
+              .slice(0, 3)
+              .map((r) => (
+                <Btn
+                  key={r.id}
+                  alt
+                  label={r.code + ' · Boş'}
+                  onPress={() => setTarget(r.tankId + '|' + r.slot)}
+                />
+              ))}
+          </View>
           <Choice
             label="Hedef bölüm"
             value={target}
@@ -689,8 +707,10 @@ export function TankDetail({
               {b.fishTypeName} · {b.stage === 'eggs' ? 'Yumurta' : 'Yavru'}
             </Text>
             <Text style={ui.muted}>
-              {b.sourceTankLabel || b.pairCode} · {b.eggCollectedOn} ·{' '}
-              {b.quantity ?? 'Sayılmadı'}
+              {b.sourceTankLabel || b.pairCode || 'Çiftsiz'} ·{' '}
+              {b.eggCollectedOn || 'Tarih yok'} · {b.id.slice(-5)}
+              {' · '}
+              {(b.stage === 'eggs' ? b.eggQuantity : b.quantity) ?? 'Sayılmadı'}
             </Text>
             <View style={ui.row}>
               {!b.firstCheck &&

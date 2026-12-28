@@ -158,6 +158,7 @@ test('same-variety replacement closes the old pairing and keeps offspring on the
   assert.equal(state['breedingPairs/p'].nextPairId, 'change-pair');
   assert.equal(state['breedingPairs/change-pair'].previousPairId, 'p');
   assert.equal(state['breedingPairs/change-pair'].isActive, true);
+  assert.equal(state['breedingPairs/change-pair'].trialStartedOn, today);
   assert.equal(state['fryBatches/old-eggs'].pairId, 'p');
   assert.equal(Object.keys(state).filter((k) => k.startsWith('breedingPairEvents/')).length, 1);
   await assert.rejects(service.startBatch('new-eggs', input), /Aktif/);

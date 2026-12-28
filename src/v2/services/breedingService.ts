@@ -285,7 +285,7 @@ export const breedingService = {
           femaleFishName: female.data().name,
           previousPairId: pairId,
           startedOn: input.date,
-          ...(isTrial(old as BreedingPair) ? { trialStartedOn: input.date } : {}),
+          trialStartedOn: input.date,
           createdAt: Timestamp.now(),
           updatedAt: Timestamp.now(),
         });
