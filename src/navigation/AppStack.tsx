@@ -8,11 +8,11 @@ import Icon from '../components/Icon';
 import { colors } from '../theme';
 import { DataProvider, useDataV2, operationId } from '../v2/mobile/data';
 import {
-  Dashboard,
   FinanceScreen,
   ProductionScreen,
   SalesScreen,
 } from '../v2/mobile/BusinessScreens';
+import { Dashboard } from '../v2/mobile/DashboardScreen';
 import { TanksScreen, type AddToCart } from '../v2/mobile/InventoryScreens';
 import { PurchasesScreen, CashScreen } from '../v2/mobile/FinanceForms';
 import { LayoutScreen } from '../v2/mobile/LayoutScreen';
@@ -28,31 +28,47 @@ import { errorMessage } from '../v2/mobile/model';
 
 type Tabs = {
   Home: undefined;
-  Tanks: { filter?: 'all' | 'count' | 'grade' } | undefined;
-  Production: undefined;
+  Tanks:
+    | {
+        filter?: 'all' | 'count' | 'grade';
+        intent?: 'sell' | 'entry';
+        request?: number;
+      }
+    | undefined;
+  Production: { mode?: 'pairs' | 'fry'; request?: number } | undefined;
   Sales: undefined;
-  More: { screen?: 'finance' | 'layout' } | undefined;
+  More: { screen?: MoreMode; request?: number } | undefined;
 };
+type MoreMode =
+  | 'menu'
+  | 'finance'
+  | 'expenses'
+  | 'layout'
+  | 'purchases'
+  | 'cash';
 const Tab = createBottomTabNavigator<Tabs>();
 function More({
   screen,
   addToCart,
+  request,
 }: {
-  screen?: 'finance' | 'layout';
+  screen?: MoreMode;
+  request?: number;
   addToCart: AddToCart;
 }) {
-  const [mode, setMode] = useState<
-    'menu' | 'finance' | 'layout' | 'purchases' | 'cash'
-  >(screen || 'menu');
+  const [mode, setMode] = useState<MoreMode>(screen || 'menu');
   const [error, setError] = useState('');
   useEffect(() => {
     if (screen) setMode(screen);
-  }, [screen]);
-  if (mode === 'finance')
+  }, [screen, request]);
+  if (mode === 'finance' || mode === 'expenses')
     return (
       <View style={ui.page}>
         <Btn label="Geri" alt onPress={() => setMode('menu')} />
-        <FinanceScreen />
+        <FinanceScreen
+          key={mode}
+          initialMode={mode === 'expenses' ? 'expenses' : 'collections'}
+        />
       </View>
     );
   if (mode === 'purchases')
@@ -107,6 +123,7 @@ function More({
 }
 function Shell() {
   const d = useDataV2();
+  const navRequest = useRef(0);
   const [cart, setCart] = useState<SaleCartDraft>(emptyCart);
   const cartRef = useRef(cart);
   const [loaded, setLoaded] = useState(false);
@@ -200,23 +217,57 @@ function Shell() {
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
       })}
     >
-      <Tab.Screen name="Home" options={{ title: 'Özet' }}>
+      <Tab.Screen name="Home" options={{ title: 'Özet', headerShown: false }}>
         {({ navigation }) => (
           <Dashboard
             go={(tab) => {
-              if (tab === 'Finance')
-                navigation.navigate('More', { screen: 'finance' });
-              else if (tab === 'Count' || tab === 'Grade' || tab === 'Tanks')
+              const request = ++navRequest.current;
+              if (
+                tab === 'Collections' ||
+                tab === 'Expenses' ||
+                tab === 'Purchases' ||
+                tab === 'Cash' ||
+                tab === 'Layout'
+              ) {
+                const screen: MoreMode =
+                  tab === 'Collections'
+                    ? 'finance'
+                    : tab === 'Expenses'
+                      ? 'expenses'
+                      : tab === 'Purchases'
+                        ? 'purchases'
+                        : tab === 'Cash'
+                          ? 'cash'
+                          : 'layout';
+                navigation.navigate('More', { screen, request });
+              } else if (
+                tab === 'Count' ||
+                tab === 'Grade' ||
+                tab === 'Tanks' ||
+                tab === 'Sell' ||
+                tab === 'StockEntry'
+              ) {
                 navigation.navigate('Tanks', {
+                  intent:
+                    tab === 'Sell'
+                      ? 'sell'
+                      : tab === 'StockEntry'
+                        ? 'entry'
+                        : undefined,
                   filter:
                     tab === 'Count'
                       ? 'count'
                       : tab === 'Grade'
                         ? 'grade'
                         : 'all',
+                  request,
                 });
-              else if (tab === 'Production') navigation.navigate('Production');
-              else navigation.navigate('Sales');
+              } else if (tab === 'Production' || tab === 'Fry') {
+                navigation.navigate('Production', {
+                  mode: tab === 'Fry' ? 'fry' : 'pairs',
+                  request,
+                });
+              } else navigation.navigate('Sales');
             }}
           />
         )}
@@ -224,17 +275,21 @@ function Shell() {
       <Tab.Screen name="Tanks" options={{ title: 'Tanklar' }}>
         {({ route }) => (
           <TanksScreen
-            key={route.params?.filter || 'all'}
+            key={route.params?.request || route.params?.filter || 'all'}
             initialFilter={route.params?.filter}
+            intent={route.params?.intent}
             addToCart={addToCart}
           />
         )}
       </Tab.Screen>
-      <Tab.Screen
-        name="Production"
-        options={{ title: 'Üretim' }}
-        component={ProductionScreen}
-      />
+      <Tab.Screen name="Production" options={{ title: 'Üretim' }}>
+        {({ route }) => (
+          <ProductionScreen
+            key={route.params?.request || 0}
+            initialMode={route.params?.mode}
+          />
+        )}
+      </Tab.Screen>
       <Tab.Screen
         name="Sales"
         options={{
@@ -253,7 +308,12 @@ function Shell() {
       </Tab.Screen>
       <Tab.Screen name="More" options={{ title: 'Diğer' }}>
         {({ route }) => (
-          <More screen={route.params?.screen} addToCart={addToCart} />
+          <More
+            key={route.params?.request || 0}
+            screen={route.params?.screen}
+            request={route.params?.request}
+            addToCart={addToCart}
+          />
         )}
       </Tab.Screen>
     </Tab.Navigator>

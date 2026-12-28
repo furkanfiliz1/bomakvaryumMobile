@@ -60,3 +60,11 @@ iOS gerçek cihaz ve selectbox regresyonu ayrı test edilecek. Android debug dı
 ## Bağımsız işletme profili hazırlığı
 
 `.mobile-release.example.json` şablonunu `.mobile-release.local.json` olarak yerelde kopyala. Yeni işletmenin Firebase console'daki public istemci konfigürasyonunu ve o işletmenin kasa operatörü belge kimliğini gir. `node scripts/validate-firebase-profile.cjs` yalnız biçim ve proje ayrımını doğrular; hiçbir Firebase verisi okumaz/yazmaz ve APK üretmez. Mevcut canlı ve ortak test projeleri reddedilir; özel servis hesabı anahtarları kabul edilmez. Release kilidi native test, bağımsız kurallar ve imza doğrulanana kadar devam eder.
+
+## Dashboard V2.1 — cihaz geri bildirimi
+
+- Eski mobil HomeScreen silinmedi; ikonlu hızlı giriş düzeni yeni ve test ortamına bağlı ekrana taşındı.
+- Özet / Finans / Stok / Üretim sekmeleri, ay/yıl/tüm dönemler seçimi; stok sekmesi ve kasa bakiyesi güncel/dönemden bağımsız. Kasa kartı tüm kasa kullanıcılarının toplamıdır; canlı işletmeye ait sabit kullanıcı kimliği kullanılmaz.
+- Satış için satılabilir stok bulunan bölüm, stok eklemek için aktif bölüm seçilir. Gider/alış mevcut V2 formlarını doğrudan açar. Tahsilat, yumurta, yavru ve yerleşim doğru ekranlarına yönlenir.
+- Net/tahmini/belirsiz stok ayrı; yumurta kayıtları tekilleştirilir. Dönem farkı satış eksi alış/giderdir, muhasebesel net kâr değildir. Tahsilat satış kimliğine göre hesaplanır, bakiye tüm dönemlere aittir. Tür bazında ciroda satış indirimi dağıtılır.
+- iOS ve Android'de görünüm, küçük ekran, dönem seçimi, hızlı geçişler ve modal form testi beklenir.

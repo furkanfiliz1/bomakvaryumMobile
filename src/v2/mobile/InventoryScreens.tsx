@@ -253,10 +253,12 @@ export function TankDetail({
   row,
   onClose,
   addToCart,
+  initialEntry = false,
 }: {
   row: TankListRow;
   onClose: () => void;
   addToCart: AddToCart;
+  initialEntry?: boolean;
 }) {
   const { current, pairs, batches, ready } = useDataV2();
   const live = current.rows.find(
@@ -265,7 +267,9 @@ export function TankDetail({
   const tank = current.tanks.find((t) => t.id === row.tankId);
   const stocks =
     tank && row.slot ? stocksInSection(current.stocks, tank, row.slot) : [];
-  const [action, setAction] = useState<{ action: Action; stock?: TankStock }>();
+  const [action, setAction] = useState<{ action: Action; stock?: TankStock }>(
+    initialEntry && ready && row.isActive ? { action: 'entry' } : undefined,
+  );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const inPart = (r: { tankId?: string | null; sectionId?: string }) =>
@@ -379,11 +383,14 @@ export function TankDetail({
 export function TanksScreen({
   addToCart,
   initialFilter = 'all',
+  intent: initialIntent,
 }: {
   addToCart: AddToCart;
   initialFilter?: 'all' | 'count' | 'grade';
+  intent?: 'sell' | 'entry';
 }) {
   const { current, ready, error, movements } = useDataV2();
+  const [intent, setIntent] = useState(initialIntent);
   const [query, setQuery] = useState('');
   const [room, setRoom] = useState('');
   const [filter, setFilter] = useState<string>(initialFilter);
@@ -405,6 +412,15 @@ export function TanksScreen({
     resolveSection(r, s.sectionId || 'main')?.id === r.slot;
   const rows = current.rows.filter(
     (r) =>
+      (!intent || (r.isActive && !!r.slot)) &&
+      (intent !== 'sell' ||
+        current.stocks.some(
+          (s) =>
+            !s.unknown &&
+            s.quantity > 0 &&
+            stockPurpose(s) !== 'breeding' &&
+            matchesAlert(r, s),
+        )) &&
       (!room || r.roomId === room) &&
       matchesTankSearch(r, query) &&
       (filter === 'all' ||
@@ -420,6 +436,20 @@ export function TanksScreen({
   );
   return (
     <Page>
+      {intent && (
+        <Text style={ui.label}>
+          {intent === 'sell'
+            ? 'Satış için tank seç'
+            : 'Stok eklenecek tankı seç'}
+        </Text>
+      )}
+      {intent && (
+        <Btn
+          label="Tüm tankları göster"
+          alt
+          onPress={() => setIntent(undefined)}
+        />
+      )}
       <View style={ui.row}>
         <Text style={ui.label}>{current.summary.physical} tank</Text>
         <Text style={ui.text}>
@@ -483,7 +513,11 @@ export function TanksScreen({
                 {r.roomName} · {r.usage}
               </Text>
             </View>
-            <Btn label="Aç" alt onPress={() => setSelected(r)} />
+            <Btn
+              label={intent === 'entry' ? 'Stok ekle' : 'Aç'}
+              alt
+              onPress={() => setSelected(r)}
+            />
           </View>
         </Card>
       ))}
@@ -509,6 +543,7 @@ export function TanksScreen({
       {selected && (
         <TankDetail
           row={selected}
+          initialEntry={intent === 'entry'}
           onClose={() => setSelected(undefined)}
           addToCart={addToCart}
         />

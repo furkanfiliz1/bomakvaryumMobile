@@ -8,15 +8,7 @@ import {
   displayDate,
   inPeriod,
 } from '../utils/reportPeriod';
-import { countAlerts } from '../utils/dashboardAlerts';
-import { growthForecast } from '../utils/growthForecast';
-import { outstanding } from '../utils/monthlyExpenses';
-import {
-  batchCount,
-  countLabels,
-  validDay,
-  productionTasks,
-} from '../utils/breeding';
+import { batchCount, countLabels, validDay } from '../utils/breeding';
 import {
   destination,
   fryTankOptions,
@@ -37,172 +29,6 @@ import {
 import type { BreedingPair, CountKind, FryBatch } from '../types/breeding';
 import type { Sale } from '../types/sale';
 
-export function Dashboard({
-  go,
-}: {
-  go: (
-    tab: 'Tanks' | 'Count' | 'Grade' | 'Production' | 'Sales' | 'Finance',
-  ) => void;
-}) {
-  const d = useDataV2();
-  const month = calendarMonth(new Date());
-  const stocks = d.current.stocks;
-  const alerts = countAlerts(stocks);
-  const forecast =
-    d.ready && d.movements
-      ? growthForecast(stocks, d.movements, calendarDay(new Date()))
-      : null;
-  const tasks = productionTasks(d.batches.rows, d.pairs.rows);
-  const expenses = d.expenses.rows.filter((e) => inPeriod(e.date, month));
-  const sales = d.sales.rows.filter((s) => inPeriod(s.date, month));
-  const total = sales.reduce((n, s) => n + Number(s.total || 0), 0);
-  const expense = expenses.reduce((n, e) => n + Number(e.amount || 0), 0);
-  const eggs = [
-    ...new Map(
-      d.batches.rows
-        .filter(
-          (b) =>
-            b.trackingVersion === 1 &&
-            !b.parentBatchId &&
-            !b.sourceBatchIds?.length &&
-            b.intakeKind !== 'existing' &&
-            b.spawnEventId &&
-            b.eggCollectedOn?.startsWith(month) &&
-            b.eggCollectedOn <= calendarDay(new Date()),
-        )
-        .map((b) => [b.spawnEventId, b]),
-    ).values(),
-  ];
-  const eggTotal = (kind: CountKind) =>
-    eggs
-      .filter((b) => b.eggCountKind === kind)
-      .reduce((n, b) => n + (b.eggQuantity || 0), 0);
-  const missing = d.expenses.ready ? outstanding(d.expenses.rows, month) : [];
-  return (
-    <Page>
-      <Text style={ui.heading}>Bom Akvaryum</Text>
-      <Text style={ui.muted}>
-        {month.split('-').reverse().join('/')} · İşletme özeti
-      </Text>
-      {!d.ready && (
-        <Text style={ui.muted}>{d.error || 'Envanter yükleniyor…'}</Text>
-      )}
-      {d.ready && alerts.locations > 0 && (
-        <Btn
-          label={alerts.locations + ' bölümde sayım gerekli'}
-          onPress={() => go('Count')}
-        />
-      )}
-      {d.ready && tasks.length > 0 && (
-        <Btn
-          label={tasks.length + ' üretim kontrolü'}
-          alt
-          onPress={() => go('Production')}
-        />
-      )}
-      {!!forecast?.grading.length && (
-        <Btn
-          label={forecast.grading.length + ' boylama kontrolü'}
-          alt
-          onPress={() => go('Grade')}
-        />
-      )}
-      {!!forecast?.nextMonth.length && (
-        <Card>
-          <Text style={ui.label}>Gelecek ay satış boyu tahmini</Text>
-          <Text style={ui.text}>
-            {forecast.nextMonth
-              .filter((r) => !r.stock.estimated)
-              .reduce((n, r) => n + r.stock.quantity, 0)}{' '}
-            net · ≈{' '}
-            {forecast.nextMonth
-              .filter((r) => r.stock.estimated)
-              .reduce((n, r) => n + r.stock.quantity, 0)}{' '}
-            tahmini
-          </Text>
-        </Card>
-      )}
-      {missing.length > 0 && (
-        <Btn
-          label={missing.length + ' düzenli gider eksik'}
-          alt
-          onPress={() => go('Finance')}
-        />
-      )}
-      <Card>
-        <Text style={ui.label}>Bu ay</Text>
-        <View style={ui.between}>
-          <Text style={ui.text}>Satış</Text>
-          <Text style={ui.label}>{d.sales.ready ? money(total) : '—'}</Text>
-        </View>
-        <View style={ui.between}>
-          <Text style={ui.text}>Gider</Text>
-          <Text style={ui.label}>
-            {d.expenses.ready ? money(expense) : '—'}
-          </Text>
-        </View>
-        <View style={ui.between}>
-          <Text style={ui.text}>Yumurtlama</Text>
-          <Text style={ui.label}>{d.batches.ready ? eggs.length : '—'}</Text>
-        </View>
-        {d.batches.ready && eggs.length > 0 && (
-          <Text style={ui.muted}>
-            {eggTotal('exact')} net · ≈ {eggTotal('estimated')} yumurta ·{' '}
-            {
-              eggs.filter(
-                (b) => b.eggCountKind === 'unknown' || b.eggQuantity == null,
-              ).length
-            }{' '}
-            sayılmadı
-          </Text>
-        )}
-      </Card>
-      <Card>
-        <Text style={ui.label}>Güncel envanter</Text>
-        <View style={ui.between}>
-          <Text style={ui.text}>Fiziksel tank / bölüm</Text>
-          <Text style={ui.label}>
-            {d.ready
-              ? d.current.summary.physical + ' / ' + d.current.summary.sections
-              : '—'}
-          </Text>
-        </View>
-        <View style={ui.between}>
-          <Text style={ui.text}>Boş bölüm</Text>
-          <Text style={ui.label}>
-            {d.ready ? d.current.summary.empty : '—'}
-          </Text>
-        </View>
-        <View style={ui.between}>
-          <Text style={ui.text}>Net stok</Text>
-          <Text style={ui.label}>
-            {d.ready
-              ? stocks
-                  .filter((s) => !s.estimated && !s.unknown)
-                  .reduce((n, s) => n + s.quantity, 0)
-              : '—'}
-          </Text>
-        </View>
-        <View style={ui.between}>
-          <Text style={ui.text}>Tahmini stok</Text>
-          <Text style={ui.label}>
-            {d.ready
-              ? '≈ ' +
-                stocks
-                  .filter((s) => s.estimated && !s.unknown)
-                  .reduce((n, s) => n + s.quantity, 0)
-              : '—'}
-          </Text>
-        </View>
-      </Card>
-      <View style={ui.row}>
-        <Btn label="Tanklar" onPress={() => go('Tanks')} />
-        <Btn label="Üretim" alt onPress={() => go('Production')} />
-        <Btn label="Sepet / satış" alt onPress={() => go('Sales')} />
-      </View>
-    </Page>
-  );
-}
 export function SalesScreen({
   cart,
   setCart,
@@ -381,12 +207,14 @@ export function SalesScreen({
     </Page>
   );
 }
-export function ProductionScreen() {
+export function ProductionScreen({
+  initialMode = 'pairs',
+}: { initialMode?: 'pairs' | 'fry' } = {}) {
   const d = useDataV2();
   const [pair, setPair] = useState<BreedingPair>();
   const [createPair, setCreatePair] = useState(false);
   const [batch, setBatch] = useState<FryBatch>();
-  const [mode, setMode] = useState<'pairs' | 'fry'>('pairs');
+  const [mode, setMode] = useState<'pairs' | 'fry'>(initialMode);
   const pairs = d.pairs.rows.filter((p) => p.isActive);
   const batches = d.batches.rows.filter((b) => b.stage !== 'closed');
   const tankName = (tankId?: string | null, slot?: string) => {
@@ -804,11 +632,13 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
     </Dialog>
   );
 }
-export function FinanceScreen() {
+export function FinanceScreen({
+  initialMode = 'collections',
+}: { initialMode?: 'collections' | 'expenses' } = {}) {
   const d = useDataV2();
   const [expense, setExpense] = useState(false);
   const [selected, setSelected] = useState<Sale>();
-  const [mode, setMode] = useState<'collections' | 'expenses'>('collections');
+  const [mode, setMode] = useState<'collections' | 'expenses'>(initialMode);
   const received = (id?: string) =>
     d.payments.rows
       .filter((p) => p.saleId === id)

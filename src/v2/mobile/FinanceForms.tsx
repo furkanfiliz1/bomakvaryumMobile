@@ -180,7 +180,7 @@ export function PurchasesScreen() {
     </Page>
   );
 }
-function PurchaseForm({ onClose }: { onClose: () => void }) {
+export function PurchaseForm({ onClose }: { onClose: () => void }) {
   const d = useDataV2();
   const [supplier, setSupplier] = useState('');
   const [date, setDate] = useState(dateToday);
