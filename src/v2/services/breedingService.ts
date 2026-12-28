@@ -51,6 +51,7 @@ export type PairInput = Pick<
 >;
 export interface SpawnInput {
   pairId: string;
+  eggSite?: SpawnEvent['eggSite'];
   fishTypeId: string;
   eggCollectedOn: string;
   sectionId?: string;
@@ -380,12 +381,17 @@ export const breedingService = {
       const event = await tx.get(ref('spawnEvents', id));
       const pair = await tx.get(ref('breedingPairs', input.pairId));
       const fish = await tx.get(ref('fishes', input.fishTypeId));
-      await tankExists(tx, input.tankId, input.sectionId);
       if (event.exists()) throw new Error('Bu kayıt kimliği zaten kullanılıyor.');
       if (!pair.exists() || !pair.data().isActive) throw new Error('Aktif bir çift seçin.');
       if (!fish.exists()) throw new Error('Yavrunun türünü seçin.');
       const sourceTankId = pair.data().tankId || null;
       const sourceSectionId = pair.data().sectionId || 'main';
+      const eggSite = input.eggSite ?? 'tile';
+      if (eggSite !== 'tile' && eggSite !== 'aquarium') throw Error('Yumurta yerini seçin.');
+      if (eggSite === 'aquarium' && !sourceTankId) throw Error('Önce çifte akvaryum atayın.');
+      const tankId = eggSite === 'aquarium' ? sourceTankId : input.tankId;
+      const sectionId = eggSite === 'aquarium' ? sourceSectionId : input.sectionId || 'main';
+      await tankExists(tx, tankId, sectionId);
       const sourceTank = sourceTankId ? (await tx.get(ref('tanks', sourceTankId))).data() as Tank | undefined : undefined;
       const source = {
         sourceTankId, sourceSectionId,
@@ -393,6 +399,7 @@ export const breedingService = {
       };
       const data: Omit<FryBatch, 'id'> = {
         ...source,
+        eggSite,
         schemaVersion: 1,
         trackingVersion: 1,
         pairId: input.pairId,
@@ -404,8 +411,8 @@ export const breedingService = {
         eggCollectedOn: input.eggCollectedOn,
         freeSwimmingOn: null,
         spawnEventId: id,
-        tankId: input.tankId,
-        sectionId: input.sectionId || 'main',
+        tankId,
+        sectionId,
         quantity: null,
         countKind: 'unknown',
         eggQuantity: quantity,
@@ -418,6 +425,7 @@ export const breedingService = {
       };
       tx.set(ref('spawnEvents', id), {
         ...source,
+        eggSite,
         schemaVersion: 1,
         pairId: input.pairId,
         eggCollectedOn: input.eggCollectedOn,

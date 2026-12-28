@@ -511,7 +511,9 @@ export function SpawnForm({
         pairId: pair.id,
         fishTypeId: fish,
         eggCollectedOn: date,
-        ...destination(target),
+        ...(target === 'source-aquarium'
+          ? { tankId: null, eggSite: 'aquarium' as const }
+          : destination(target)),
         quantity: kind === 'unknown' ? null : parseNumber(qty, true),
         countKind: kind,
         notes: '',
@@ -560,9 +562,19 @@ export function SpawnForm({
           ))}
       </View>
       <Choice
-        label="Yavru tankı"
+        label="Yumurta yeri / hedef tank"
         value={target}
-        options={options}
+        options={
+          pair.tankId
+            ? [
+                {
+                  id: 'source-aquarium',
+                  name: 'Akvaryuma yumurtladı · kendi tankında',
+                },
+                ...options,
+              ]
+            : options
+        }
         onChange={setTarget}
       />
       <Field

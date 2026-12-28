@@ -52,6 +52,7 @@ export interface BreedingPair {
   updatedAt?: Timestamp;
 }
 export interface FryBatch {
+  eggSite?: 'aquarium' | 'tile';
   id: string;
   schemaVersion: 1;
   pairId: string | null;
@@ -93,6 +94,7 @@ export interface FryBatch {
   updatedAt?: Timestamp;
 }
 export interface SpawnEvent {
+  eggSite?: 'aquarium' | 'tile';
   id: string;
   schemaVersion?: number;
   pairId?: string;

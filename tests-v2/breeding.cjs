@@ -40,6 +40,24 @@ test('egg count stays separate from fry, new event creation is atomic and retrya
   assert.equal(state['spawnEvents/batch'].fryBatchId, 'batch');
   assert.equal(state['spawnEvents/old'].unknownLegacyField, 'leave alone');
 });
+test('eggs left in the aquarium follow the pair location and can be checked there', async () => {
+  const { service, state, input, move } = harness();
+  state['breedingPairs/p'].tankId = 't';
+  state['breedingPairs/p'].sectionId = 'main';
+  await service.startBatch('aquarium', { ...input, tankId: 'u', eggSite: 'aquarium' });
+  await service.startBatch('fayans', { ...input, tankId: 'u' });
+  assert.equal(state['fryBatches/aquarium'].tankId, 't');
+  assert.equal(state['fryBatches/aquarium'].sectionId, 'main');
+  assert.equal(state['fryBatches/aquarium'].eggSite, 'aquarium');
+  assert.equal(state['spawnEvents/aquarium'].eggSite, 'aquarium');
+  assert.equal(state['fryBatches/fayans'].tankId, 'u');
+  await move('aquarium', 'check-aquarium', 'check', { outcome: 'failed' });
+  assert.equal(state['fryBatches/fayans'].stage, 'eggs');
+  assert.equal(state['fryBatches/aquarium'].stage, 'closed');
+  state['breedingPairs/p'].tankId = null;
+  await assert.rejects(service.startBatch('no-source', { ...input, eggSite: 'aquarium' }), /akvaryum atayın/);
+  assert.equal(state['fryBatches/no-source'], undefined);
+});
 test('unknown numbers are not zero; count before free swim records only the observed count', async () => {
   const { service, move, input, state } = harness();
   await service.startBatch('batch', { ...input, countKind: 'unknown', quantity: null });

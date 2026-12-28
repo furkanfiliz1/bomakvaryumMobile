@@ -704,7 +704,12 @@ export function TankDetail({
         .map((b) => (
           <Card key={b.id}>
             <Text style={ui.label}>
-              {b.fishTypeName} · {b.stage === 'eggs' ? 'Yumurta' : 'Yavru'}
+              {b.fishTypeName} ·{' '}
+              {b.stage === 'eggs'
+                ? b.eggSite === 'aquarium'
+                  ? 'Akvaryumda yumurta'
+                  : 'Fayansta yumurta'
+                : 'Yavru'}
             </Text>
             <Text style={ui.muted}>
               {b.sourceTankLabel || b.pairCode || 'Çiftsiz'} ·{' '}

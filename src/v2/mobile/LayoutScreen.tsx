@@ -11,12 +11,8 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type GestureResponderEvent,
 } from 'react-native';
-import {
-  Gesture,
-  GestureDetector,
-  GestureHandlerRootView,
-} from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, {
   G,
@@ -128,63 +124,60 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   const baseHeight = height * baseUnits;
   const currentViewport = useRef(planViewport);
   currentViewport.current = planViewport;
-  const pinchOrigin = useRef({ ...planViewport, focalX: 0, focalY: 0 });
-  const panOrigin = useRef(planViewport);
-  const canPan = planViewport.zoom > 1;
+  const [planIsDragging, setPlanIsDragging] = useState(false);
   const planGesture = useMemo(() => {
-    const constrainViewport = (zoom: number, x: number, z: number) => {
-      const maxX = (baseWidth * (1 - 1 / zoom)) / 2;
-      const maxZ = (baseHeight * (1 - 1 / zoom)) / 2;
-      return {
-        zoom,
-        x: Math.max(-maxX, Math.min(maxX, x)),
-        z: Math.max(-maxZ, Math.min(maxZ, z)),
-      };
-    };
-    const pinch = Gesture.Pinch()
-      .runOnJS(true)
-      .onStart(({ focalX, focalY }) => {
-        pinchOrigin.current = { ...currentViewport.current, focalX, focalY };
-      })
-      .onUpdate(({ scale: factor, focalX, focalY }) => {
-        const origin = pinchOrigin.current;
-        const zoom = Math.max(1, Math.min(5, origin.zoom * factor));
-        setPlanViewport(
-          constrainViewport(
-            zoom,
-            origin.x +
-              baseUnits *
-                ((origin.focalX - width / 2) / origin.zoom -
-                  (focalX - width / 2) / zoom),
-            origin.z +
-              baseUnits *
-                ((origin.focalY - height / 2) / origin.zoom -
-                  (focalY - height / 2) / zoom),
-          ),
-        );
-      });
-    const pan = Gesture.Pan()
-      .enabled(canPan)
-      .maxPointers(1)
-      .minDistance(8)
-      .runOnJS(true)
-      .onStart(() => {
-        panOrigin.current = currentViewport.current;
-      })
-      .onUpdate(({ translationX, translationY, numberOfPointers }) => {
-        if (numberOfPointers !== 1) return;
-        const origin = panOrigin.current;
-        const units = baseUnits / origin.zoom;
-        setPlanViewport(
-          constrainViewport(
-            origin.zoom,
-            origin.x - translationX * units,
-            origin.z - translationY * units,
-          ),
-        );
-      });
-    return Gesture.Simultaneous(pinch, pan);
-  }, [baseWidth, baseHeight, baseUnits, canPan, width, height]);
+    type TouchPoint = { x: number; y: number; distance: number };
+    let origin: { view: typeof planViewport; point: TouchPoint } | undefined;
+    function touchPoint(event: GestureResponderEvent): TouchPoint | undefined {
+      const [a, b] = event.nativeEvent.touches;
+      if (!a) return;
+      return b
+        ? { x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2, distance: Math.max(1, Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY)) }
+        : { x: a.pageX, y: a.pageY, distance: 0 };
+    }
+    function begin(event: GestureResponderEvent) {
+      const point = touchPoint(event);
+      if (point) origin = { view: currentViewport.current, point };
+    }
+    function end() {
+      origin = undefined;
+      setPlanIsDragging(false);
+    }
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length > 1,
+      onMoveShouldSetPanResponderCapture: (e, g) =>
+        e.nativeEvent.touches.length > 1 ||
+        (currentViewport.current.zoom > 1 && Math.hypot(g.dx, g.dy) > 5),
+      onPanResponderGrant: (e) => {
+        begin(e);
+        setPlanIsDragging(true);
+      },
+      onPanResponderStart: begin,
+      onPanResponderEnd: begin,
+      onPanResponderMove: (e) => {
+        const point = touchPoint(e);
+        if (!point || !origin) return;
+        const { view, point: start } = origin;
+        if (!!point.distance !== !!start.distance) {
+          begin(e);
+          return;
+        }
+        const zoom = start.distance
+          ? Math.max(1, Math.min(5, view.zoom * point.distance / start.distance))
+          : view.zoom;
+        const maxX = baseWidth * (1 - 1 / zoom) / 2;
+        const maxZ = baseHeight * (1 - 1 / zoom) / 2;
+        setPlanViewport({
+          zoom,
+          x: Math.max(-maxX, Math.min(maxX, view.x - (point.x - start.x) * baseUnits / zoom)),
+          z: Math.max(-maxZ, Math.min(maxZ, view.z - (point.y - start.y) * baseUnits / zoom)),
+        });
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderRelease: end,
+      onPanResponderTerminate: end,
+    });
+  }, [baseWidth, baseHeight, baseUnits]);
   const planWidth = baseWidth / planViewport.zoom;
   const planHeight = baseHeight / planViewport.zoom;
   const planViewBox = [
@@ -196,7 +189,7 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   const eggs = useMemo(() => {
     const locations = new Map<
       string,
-      Map<string, { count: number; positions: number[] }>
+      Map<string, { count: number; aquarium: number; positions: number[] }>
     >();
     for (const t of d.current.tanks) {
       const pending = d.batches.rows.filter(
@@ -214,21 +207,25 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
       );
       if (!pending.length) continue;
       const counts = new Map<string, number>();
+      const inAquarium = new Map<string, number>();
       for (const batch of pending) {
         const slot = resolveSection(t, batch.sectionId)?.id;
-        if (slot) counts.set(slot, (counts.get(slot) || 0) + 1);
+        if (!slot) continue;
+        const map = batch.eggSite === 'aquarium' ? inAquarium : counts;
+        map.set(slot, (map.get(slot) || 0) + 1);
       }
-      const offsets = new Map<string, { count: number; positions: number[] }>();
+      const offsets = new Map<string, { count: number; aquarium: number; positions: number[] }>();
       let start = 0;
       for (const part of partitions(t)) {
         const count = counts.get(part.id) || 0;
         const visible = Math.min(count, 7);
-        if (visible) {
+        const aquarium = inAquarium.get(part.id) || 0;
+        if (visible || aquarium) {
           const positions = Array.from(
             { length: visible },
             (_, i) => (start + (part.share * (i + 0.5)) / visible) / 10000,
           );
-          offsets.set(part.id, { count, positions });
+          offsets.set(part.id, { count, aquarium, positions });
         }
         start += part.share;
       }
@@ -245,6 +242,11 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   };
   const roomTanks =
     plan?.tanks.filter((t) => racks.some((r) => r.id === t.rackId)) || [];
+  const eggLabel = (slots: { count: number; aquarium: number }[]) => {
+    const count = slots.reduce((total, slot) => total + slot.count, 0);
+    const aquarium = slots.reduce((total, slot) => total + slot.aquarium, 0);
+    return [count && count + ' fayans', aquarium && 'Akvaryumda yumurta'].filter(Boolean).join(' · ');
+  };
   function focusRack(id: string) {
     const item = racks.find((r) => r.id === id);
     if (item && activeRoom) {
@@ -416,8 +418,18 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
         </Text>
       ) : mode === '2d' ? (
         <View>
-          <GestureDetector gesture={planGesture}>
-            <View collapsable={false}>
+          <View
+            collapsable={false}
+            {...planGesture.panHandlers}
+            onTouchStart={(event) => {
+              if (currentViewport.current.zoom > 1 || event.nativeEvent.touches.length > 1)
+                setPlanIsDragging(true);
+            }}
+            onTouchEnd={(event) => {
+              if (!event.nativeEvent.touches.length) setPlanIsDragging(false);
+            }}
+            onTouchCancel={() => setPlanIsDragging(false)}
+          >
               <Svg width={width} height={height} viewBox={planViewBox}>
                 <Polygon
                   points={activeRoom.outline
@@ -484,8 +496,9 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
                   );
                 })}
               </Svg>
-            </View>
-          </GestureDetector>
+          </View>
+          <View style={ui.row}>
+            <Btn alt label="Yakınlaştır +" onPress={() => setPlanViewport((v) => ({ ...v, zoom: Math.min(5, v.zoom * 1.3) }))} />
           {planViewport.zoom > 1 && (
             <Btn
               alt
@@ -493,6 +506,7 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
               onPress={() => setPlanViewport({ zoom: 1, x: 0, z: 0 })}
             />
           )}
+          </View>
         </View>
       ) : (
         <View style={styles.scene} {...lookResponder.panHandlers}>
@@ -761,7 +775,7 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
                     .join(' / ') || t.code}
                 </Text>
                 {eggs.has(t.id) && (
-                  <Text style={{ color: '#88511a' }}>◩ Yumurta</Text>
+                  <Text style={{ color: '#88511a' }}>{eggLabel(Array.from(eggs.get(t.id)?.values() || []))}</Text>
                 )}
                 <Btn label="Aç" alt onPress={() => open(t.id)} />
               </View>
@@ -770,7 +784,7 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
     </View>
   );
   return (
-    <Page>
+    <Page scrollEnabled={!planIsDragging}>
       {!full && content}
       {!full && d.ready && (
         <View style={ui.row}>
@@ -796,11 +810,9 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
           ]}
           onRequestClose={() => setFull(false)}
         >
-          <GestureHandlerRootView style={{ flex: 1 }}>
-            <SafeAreaView style={ui.page}>
-              <Page>{content}</Page>
-            </SafeAreaView>
-          </GestureHandlerRootView>
+          <SafeAreaView style={ui.page}>
+            <Page scrollEnabled={!planIsDragging}>{content}</Page>
+          </SafeAreaView>
         </Modal>
       )}
       {!!physical && !selected && (
@@ -816,10 +828,9 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
                     label={
                       r.code +
                       ' · ' +
-                      (eggs.get(r.tankId)?.has(r.slot || 'main')
-                        ? (eggs.get(r.tankId)?.get(r.slot || 'main')?.count ||
-                            0) + ' fayans'
-                        : r.usage)
+                      (eggLabel(Array.from(eggs.get(r.tankId) || [])
+                        .filter(([slot]) => slot === (r.slot || 'main'))
+                        .map(([, egg]) => egg)) || r.usage))
                     }
                     onPress={() => {
                       setPhysical('');

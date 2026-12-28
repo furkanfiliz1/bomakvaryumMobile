@@ -65,12 +65,20 @@ export const ui = StyleSheet.create({
   },
   modal: { flex: 1, backgroundColor: colors.background },
 });
-export function Page({ children }: { children: React.ReactNode }) {
+export function Page({
+  children,
+  scrollEnabled = true,
+}: {
+  children: React.ReactNode;
+  scrollEnabled?: boolean;
+}) {
   return (
     <ScrollView
       style={ui.page}
       contentContainerStyle={ui.body}
       keyboardShouldPersistTaps="handled"
+      scrollEnabled={scrollEnabled}
+      pinchGestureEnabled={false}
     >
       {children}
     </ScrollView>
