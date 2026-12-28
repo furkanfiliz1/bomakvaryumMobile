@@ -528,7 +528,14 @@ export const breedingService = {
         };
         update.latestCheck = check;
         if (input.outcome !== 'pending') update.firstCheck = check;
+        if (input.outcome === 'failed') {
+          if ((batch.quantity || 0) > 0) throw Error('Partide sayılmış yavru var. Önce sayımı kontrol edin.');
+          update.stage = 'closed';
+          update.quantity = 0;
+          update.countKind = 'exact';
+        }
         if (input.outcome === 'swimming') {
+          if (quantity === 0) throw Error('Çıktı için pozitif adet girin veya adedi boş bırakın.');
           update.freeSwimmingOn = batch.freeSwimmingOn || input.date;
           // Retain the recorded swimming date instead of fabricating a new one.
           update.stage = 'growing';

@@ -444,3 +444,24 @@ test('fry tank preferences and empty destinations are prioritized without exclud
   assert.ok(service);
 });
 
+
+test('failed hatch releases only this batch, preserves history and leaves a shared tank occupied',async()=>{
+ const {service,state,input,move}=harness();
+ await service.startBatch('one',input);await service.startBatch('two',input);
+ await move('one','waiting','check',{outcome:'pending'});
+ assert.equal(state['fryBatches/one'].stage,'eggs');
+ await move('one','failed1','check',{outcome:'failed'});
+ await move('one','failed1','check',{outcome:'failed'});
+ assert.equal(state['fryBatches/one'].stage,'closed');
+ assert.equal(state['fryBatches/one'].firstCheck.outcome,'failed');
+ assert.equal(state['fryBatches/one'].eggQuantity,300);
+ assert.equal(state['fryBatches/two'].stage,'eggs');
+ await move('two','swimming2','check',{outcome:'swimming',quantity:65,countKind:'exact'});
+ assert.equal(state['fryBatches/two'].quantity,65);
+});
+test('failed hatch cannot silently discard a positive count',async()=>{
+ const {service,state,input,move}=harness();await service.startBatch('a',input);
+ await move('a','observed','count',{quantity:4,countKind:'exact'});
+ await assert.rejects(move('a','failed','check',{outcome:'failed'}),/sayılmış/);
+ assert.equal(state['fryBatches/a'].quantity,4);
+});

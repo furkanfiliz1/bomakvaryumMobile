@@ -1,3 +1,5 @@
+import { Share, Alert } from 'react-native';
+import { reportText } from './reportExport';
 import React, { useState } from 'react';
 import { Text, View, TouchableOpacity, StyleSheet } from 'react-native';
 import Icon from '../../components/Icon';
@@ -241,6 +243,25 @@ export function ReportsScreen() {
               Net sonuç, kayıtlı alış maliyetleri ve giderler üzerinden
               hesaplanır; kendi üretim maliyeti dahil değildir.
             </Text>
+          )}
+          {!!filtered.length && (
+            <View style={ui.between}>
+              <Text style={ui.muted}>{filtered.length} kayıt</Text>
+              <Btn
+                alt
+                label="Raporu paylaş"
+                onPress={async () => {
+                  try {
+                    await Share.share({
+                      title: options.find((x) => x[0] === mode)?.[1],
+                      message: reportText(filtered),
+                    });
+                  } catch {
+                    Alert.alert('Rapor paylaşılamadı.');
+                  }
+                }}
+              />
+            </View>
           )}
           {filtered.slice(0, limit).map((r, i) => (
             <Card key={r.label + i}>

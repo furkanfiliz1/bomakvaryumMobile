@@ -110,3 +110,62 @@ export const initialCamera = (
   eye: 145,
   mode,
 });
+
+type Position = { x: number; z: number };
+export function canWalk(p: Position, outline: Position[], racks: Rack[]) {
+  let inside = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const a = outline[i],
+      b = outline[j];
+    if (
+      a.z > p.z !== b.z > p.z &&
+      p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x
+    )
+      inside = !inside;
+  }
+  return (
+    inside &&
+    !racks.some((r) => {
+      const q = rotate(p.x - r.x, p.z - r.z, -r.angle);
+      return Math.abs(q.x) < r.w / 2 + 8 && Math.abs(q.z) < r.d / 2 + 8;
+    })
+  );
+}
+export function walkStart(
+  center: Position,
+  outline: Position[],
+  racks: Rack[],
+) {
+  if (canWalk(center, outline, racks)) return center;
+  const xs = outline.map((p) => p.x),
+    zs = outline.map((p) => p.z);
+  const left = Math.min(...xs),
+    top = Math.min(...zs),
+    w = Math.max(...xs) - left,
+    d = Math.max(...zs) - top;
+  let best: Position | undefined,
+    distance = Infinity;
+  for (let i = 1; i < 32; i++)
+    for (let j = 1; j < 32; j++) {
+      const p = { x: left + (i * w) / 32, z: top + (j * d) / 32 },
+        delta = Math.hypot(p.x - center.x, p.z - center.z);
+      if (delta < distance && canWalk(p, outline, racks)) {
+        best = p;
+        distance = delta;
+      }
+    }
+  return best;
+}
+export function faceRack(r: Rack, outline: Position[], racks: Rack[]) {
+  for (const offset of [85, 55, 30, 12])
+    for (const direction of [1, -1]) {
+      const v = rotate(0, direction * (r.d / 2 + offset), r.angle),
+        p = { x: r.x + v.x, z: r.z + v.z };
+      if (canWalk(p, outline, racks))
+        return {
+          ...initialCamera(p.x, p.z, 'walk'),
+          yaw: (Math.atan2(-v.x, -v.z) * 180) / Math.PI,
+        };
+    }
+  return { ...initialCamera(r.x, r.z), zoom: 1.8 };
+}

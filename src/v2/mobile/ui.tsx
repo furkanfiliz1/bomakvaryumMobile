@@ -202,7 +202,7 @@ export function Dialog({
       <SafeAreaView style={ui.modal}>
         <Page>
           <View style={ui.between}>
-            <Text style={ui.heading}>{title}</Text>
+            <Text style={[ui.heading, { flex: 1 }]}>{title}</Text>
             <Btn label="Kapat" disabled={busy} alt onPress={onClose} />
           </View>
           {children}

@@ -1,5 +1,8 @@
+import { Intake, FryHistory } from './FryExtras';
+import { cartStockAvailable, makeCartLine } from '../utils/saleCart';
+import { resolveSection, portion } from '../utils/partitions';
 import React, { useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Text, View, TouchableOpacity, TextInput } from 'react-native';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, Page, ui, money } from './ui';
 import { calendarDay, displayDate, inPeriod } from '../utils/reportPeriod';
@@ -271,6 +274,8 @@ export function ProductionScreen({
 }: { initialMode?: 'pairs' | 'fry'; standalone?: boolean } = {}) {
   const d = useDataV2();
   const [pair, setPair] = useState<BreedingPair>();
+  const [intake, setIntake] = useState(false);
+  const [history, setHistory] = useState<FryBatch>();
   const [createPair, setCreatePair] = useState(false);
   const [pairManage, setPairManage] = useState<BreedingPair>();
   const [showClosed, setShowClosed] = useState(false);
@@ -302,61 +307,121 @@ export function ProductionScreen({
         </View>
       )}
       {!d.ready && <Text style={ui.muted}>{d.error || 'Yükleniyor…'}</Text>}
-      <Field label="Tank / tür ara" value={q} onChangeText={setQ} />
-      <Btn
-        label={
-          showClosed ? 'Aktif kayıtları göster' : 'Kapalı kayıtları da göster'
-        }
-        alt
-        onPress={() => setShowClosed((v) => !v)}
-      />
-      {mode === 'pairs' && (
+      <View style={ui.row}>
+        <TextInput
+          style={[ui.input, { flex: 1, minWidth: 110 }]}
+          accessibilityLabel="Tank veya tür ara"
+          placeholder="Tank veya tür ara"
+          value={q}
+          onChangeText={setQ}
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+        />
+        {mode === 'pairs' && (
+          <Btn
+            label="+ Çift"
+            disabled={!d.ready || !d.fish.ready}
+            onPress={() => setCreatePair(true)}
+          />
+        )}
         <Btn
-          label="+ Çift"
+          alt
+          label={showClosed ? 'Aktifler' : 'Tümü'}
+          onPress={() => setShowClosed((v) => !v)}
+        />
+      </View>
+      {mode === 'pairs' && (
+        <View
+          style={{
+            backgroundColor: '#fff',
+            borderRadius: 12,
+            overflow: 'hidden',
+          }}
+        >
+          {pairs
+            .map((p) => ({ p, tank: tankName(p.tankId, p.sectionId) }))
+            .filter(({ p, tank }) =>
+              [tank, p.pairCode, p.maleFishName, p.femaleFishName]
+                .join(' ')
+                .toLocaleLowerCase('tr')
+                .includes(q.trim().toLocaleLowerCase('tr')),
+            )
+            .sort(
+              (a, b) =>
+                Number(b.tank.toLowerCase() === q.trim().toLowerCase()) -
+                  Number(a.tank.toLowerCase() === q.trim().toLowerCase()) ||
+                a.tank.localeCompare(b.tank, 'tr', { numeric: true }),
+            )
+            .map(({ p, tank }) => (
+              <View
+                key={p.id}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingHorizontal: 10,
+                  borderBottomWidth: 1,
+                  borderBottomColor: '#e4ecf1',
+                }}
+              >
+                <TouchableOpacity
+                  onPress={() => setPairManage(p)}
+                  accessibilityLabel={tank + ' çift işlemleri'}
+                  style={{
+                    flex: 1,
+                    alignItems: 'center',
+                    flexDirection: 'row',
+                    gap: 8,
+                    minHeight: 50,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      color: '#005782',
+                      fontWeight: '700',
+                      maxWidth: '42%',
+                    }}
+                    numberOfLines={1}
+                  >
+                    {tank}
+                  </Text>
+                  <Text style={[ui.text, { flex: 1 }]} numberOfLines={1}>
+                    {p.isActive ? '' : 'Pasif · '}
+                    {p.maleFishName === p.femaleFishName
+                      ? p.maleFishName
+                      : p.maleFishName + ' / ' + p.femaleFishName}
+                  </Text>
+                </TouchableOpacity>
+                {p.isActive && (
+                  <TouchableOpacity
+                    disabled={!d.ready}
+                    style={{
+                      minHeight: 46,
+                      justifyContent: 'center',
+                      paddingLeft: 8,
+                    }}
+                    onPress={() => setPair(p)}
+                  >
+                    <Text style={{ color: '#006da6', fontWeight: '600' }}>
+                      + Yavru al
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ))}
+        </View>
+      )}
+      {mode === 'fry' && (
+        <Btn
+          label="+ Çiftsiz yavru"
           disabled={!d.ready || !d.fish.ready}
-          onPress={() => setCreatePair(true)}
+          onPress={() => setIntake(true)}
         />
       )}
-      {mode === 'pairs' &&
-        pairs
-          .filter((p) =>
-            (
-              tankName(p.tankId, p.sectionId) +
-              ' ' +
-              p.pairCode +
-              ' ' +
-              p.maleFishName +
-              ' ' +
-              p.femaleFishName
-            )
-              .toLocaleLowerCase('tr')
-              .includes(q.toLocaleLowerCase('tr')),
-          )
-          .map((p) => (
-            <Card key={p.id}>
-              <View style={ui.between}>
-                <View>
-                  <Text style={ui.label}>
-                    {tankName(p.tankId, p.sectionId)}
-                  </Text>
-                  <Text style={ui.text}>
-                    {p.maleFishName} / {p.femaleFishName}
-                  </Text>
-                  <Text style={ui.muted}>{p.pairCode}</Text>
-                </View>
-                <Btn
-                  label="+ Yumurta"
-                  disabled={!d.ready || !p.isActive}
-                  onPress={() => setPair(p)}
-                />
-              </View>
-              <Btn
-                label="Çift işlemleri / geçmiş"
-                alt
-                onPress={() => setPairManage(p)}
-              />
-            </Card>
-          ))}
+      {intake && <Intake onClose={() => setIntake(false)} />}
+      {history && (
+        <FryHistory batch={history} onClose={() => setHistory(undefined)} />
+      )}
       {mode === 'fry' &&
         batches
           .filter((b) =>
@@ -375,7 +440,7 @@ export function ProductionScreen({
           .map((b) => (
             <Card key={b.id}>
               <Text style={ui.label}>
-                {b.sourceTankLabel || b.pairCode} →{' '}
+                {b.sourceTankLabel || b.pairCode || 'Çiftsiz'} →{' '}
                 {tankName(b.tankId, b.sectionId)}
               </Text>
               <Text style={ui.text}>
@@ -383,12 +448,21 @@ export function ProductionScreen({
                 {b.stage === 'eggs' ? 'Yumurta' : batchCount(b)}
               </Text>
               <Text style={ui.muted}>{displayDate(b.eggCollectedOn)}</Text>
-              <Btn
-                label="İşlem"
-                alt
-                disabled={!d.ready || b.stage === 'closed'}
-                onPress={() => setBatch(b)}
-              />
+              <View style={ui.row}>
+                <Btn alt label="Geçmiş" onPress={() => setHistory(b)} />
+                <Btn
+                  label="İşlem"
+                  alt
+                  disabled={
+                    !d.ready ||
+                    (b.stage === 'closed' &&
+                      !b.growoutCheckpoint &&
+                      (b.firstCheck?.outcome !== 'swimming' ||
+                        !!b.parentBatchId))
+                  }
+                  onPress={() => setBatch(b)}
+                />
+              </View>
             </Card>
           ))}
       {pairManage && (
@@ -403,7 +477,7 @@ export function ProductionScreen({
     </Page>
   );
 }
-function SpawnForm({
+export function SpawnForm({
   pair,
   onClose,
 }: {
@@ -411,7 +485,7 @@ function SpawnForm({
   onClose: () => void;
 }) {
   const d = useDataV2();
-  const [fish, setFish] = useState(pair.femaleFishId);
+  const [fish, setFish] = useState(pair.maleFishId);
   const [target, setTarget] = useState('');
   const [date, setDate] = useState(calendarDay(new Date()));
   const [qty, setQty] = useState('');
@@ -451,7 +525,16 @@ function SpawnForm({
     }
   }
   return (
-    <Dialog title="Yumurta kaydı" onClose={onClose} busy={busy}>
+    <Dialog
+      title={
+        locationName(
+          d.current.tanks.find((t) => t.id === pair.tankId),
+          pair.sectionId,
+        ) + ' · Yavru al'
+      }
+      onClose={onClose}
+      busy={busy}
+    >
       <Choice
         label="Yavru türü"
         value={fish}
@@ -460,6 +543,22 @@ function SpawnForm({
           .map((f) => ({ id: f.id!, name: f.name }))}
         onChange={setFish}
       />
+      <View style={ui.row}>
+        {options
+          .filter((o) => o.name.includes('Yavru tankı'))
+          .slice(0, 4)
+          .map((o) => (
+            <Btn
+              key={o.id}
+              label={
+                o.name.split(' · ')[0] +
+                (o.name.includes('Boş') ? ' · Boş' : ' · Dolu')
+              }
+              alt={o.id !== target}
+              onPress={() => setTarget(o.id)}
+            />
+          ))}
+      </View>
       <Choice
         label="Yavru tankı"
         value={target}
@@ -564,15 +663,32 @@ function PairForm({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
-function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
+export function FryForm({
+  batch,
+  onClose,
+  initial,
+}: {
+  batch: FryBatch;
+  onClose: () => void;
+  initial?: 'transfer' | 'check';
+}) {
   const d = useDataV2();
   const canCheck =
     !batch.firstCheck &&
-    batch.stage === 'eggs' &&
+    batch.stage !== 'closed' &&
+    !batch.productionReleased &&
+    !batch.growoutCheckpoint &&
     !batch.parentBatchId &&
     !batch.sourceBatchIds?.length;
   const [action, setAction] = useState<BatchAction>(
-    canCheck ? 'check' : 'count',
+    initial ??
+      (batch.stage === 'closed'
+        ? batch.growoutCheckpoint
+          ? 'correctGrowout'
+          : 'correctCheck'
+        : canCheck
+          ? 'check'
+          : 'count'),
   );
   const [date, setDate] = useState(calendarDay(new Date()));
   const [qty, setQty] = useState(
@@ -581,7 +697,9 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
   const [kind, setKind] = useState<CountKind>(
     batch.countKind === 'exact' ? 'exact' : 'estimated',
   );
-  const [outcome, setOutcome] = useState('swimming');
+  const [outcome, setOutcome] = useState(
+    batch.freeSwimmingOn ? 'swimming' : 'pending',
+  );
   const [note, setNote] = useState('');
   const [target, setTarget] = useState('');
   const [grade, setGrade] = useState('Piç');
@@ -590,38 +708,82 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
   const [error, setError] = useState('');
   const lock = useRef(false);
   const op = useRef(operationId());
+  const [mergeTarget, setMergeTarget] = useState('');
+  const tank = d.current.tanks.find((t) => t.id === batch.tankId);
+  const others = d.batches.rows.filter(
+    (b) =>
+      tank &&
+      b.id !== batch.id &&
+      b.stage !== 'closed' &&
+      b.fishTypeId === batch.fishTypeId &&
+      b.tankId === batch.tankId &&
+      b.quantity != null &&
+      b.countKind !== 'unknown' &&
+      resolveSection(tank, b.sectionId)?.id ===
+        resolveSection(tank, batch.sectionId)?.id,
+  );
   const check = action === 'check';
   const needsTarget = ['transfer', 'split', 'growout', 'stock'].includes(
     action,
   );
   const needsCount =
-    ['count', 'loss', 'split', 'growout', 'stock'].includes(action) ||
+    [
+      'correctCheck',
+      'correctGrowout',
+      'count',
+      'loss',
+      'split',
+      'growout',
+      'stock',
+    ].includes(action) ||
     (check && outcome === 'swimming');
   const countKindNeeded =
-    ['check', 'growout', 'count'].includes(action) &&
+    ['correctCheck', 'correctGrowout', 'check', 'growout', 'count'].includes(
+      action,
+    ) &&
     (!check || outcome === 'swimming');
   const canMove =
     batch.quantity != null &&
     batch.quantity > 0 &&
     batch.countKind !== 'unknown';
   const options = [
-    ...(canCheck ? [{ id: 'check', name: 'İlk kontrol' }] : []),
-    { id: 'count', name: 'Sayım' },
-    { id: 'transfer', name: 'Tank değiştir' },
-    ...(canMove
-      ? [
-          { id: 'loss', name: 'Ölüm' },
-          { id: 'split', name: 'Böl' },
-          { id: 'stock', name: 'Stoka aktar' },
-        ]
+    ...(batch.firstCheck?.outcome === 'swimming' && !batch.parentBatchId
+      ? [{ id: 'correctCheck', name: 'İlk ölçümü düzelt' }]
       : []),
-    ...(batch.pairId &&
-    !batch.growoutCheckpoint &&
-    !batch.productionReleased &&
-    !batch.mixedAges &&
-    !batch.sourceBatchIds?.length
-      ? [{ id: 'growout', name: 'Büyütmeye çıkış' }]
+    ...(batch.growoutCheckpoint
+      ? [{ id: 'correctGrowout', name: 'Büyütme ölçümünü düzelt' }]
       : []),
+    ...(batch.stage === 'closed'
+      ? []
+      : [
+          ...(canMove && others.length
+            ? [{ id: 'merge', name: 'Parti birleştir' }]
+            : []),
+          ...(!batch.freeSwimmingOn && !canCheck
+            ? [{ id: 'swim', name: 'Serbest yüzüş' }]
+            : []),
+          ...(batch.stage !== 'ready' && canMove
+            ? [{ id: 'ready', name: 'Hazır işaretle' }]
+            : []),
+          ...(!batch.quantity ? [{ id: 'close', name: 'Partiyi kapat' }] : []),
+          ...(canCheck ? [{ id: 'check', name: 'İlk kontrol' }] : []),
+          { id: 'count', name: 'Sayım' },
+          { id: 'transfer', name: 'Tank değiştir' },
+          ...(canMove
+            ? [
+                { id: 'loss', name: 'Ölüm' },
+                { id: 'split', name: 'Böl' },
+                { id: 'stock', name: 'Stoka aktar' },
+              ]
+            : []),
+          ...(batch.pairId &&
+          !batch.growoutCheckpoint &&
+          !batch.productionReleased &&
+          !batch.mixedAges &&
+          !batch.sourceBatchIds?.length
+            ? [{ id: 'growout', name: 'Büyütmeye çıkış' }]
+            : []),
+        ]),
   ];
   const targets =
     action === 'stock'
@@ -646,9 +808,12 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
       if (needsTarget && !target) throw Error('Hedef tank seçin.');
       await breedingService.move(batch.id, op.current, {
         type: action,
+        ...(action === 'merge' ? { targetBatchId: mergeTarget } : {}),
         date,
-        ...(countKindNeeded ? { countKind: kind } : {}),
-        ...(needsCount && (!check || kind !== 'unknown')
+        ...(countKindNeeded
+          ? { countKind: check && !qty.trim() ? 'unknown' : kind }
+          : {}),
+        ...(needsCount && (!check || (kind !== 'unknown' && qty.trim()))
           ? { quantity: parseNumber(qty, true) }
           : {}),
         ...(check
@@ -669,7 +834,9 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
   return (
     <Dialog title="Yavru işlemi" onClose={onClose} busy={busy}>
       <Text style={ui.label}>
-        {batch.fishTypeName} · {batchCount(batch)}
+        {batch.sourceTankLabel || batch.pairCode} →{' '}
+        {locationName(tank, batch.sectionId)} · {batch.fishTypeName} ·{' '}
+        {batchCount(batch)}
       </Text>
       <Choice
         label="İşlem"
@@ -677,6 +844,12 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
         options={options}
         onChange={(v) => {
           setAction(v as BatchAction);
+          if (v !== 'check' && kind === 'unknown') setKind('estimated');
+          if (v.startsWith('correct')) {
+            setQty('');
+            setNote('');
+            return;
+          }
           setQty(
             v === 'loss' || v === 'split'
               ? ''
@@ -686,17 +859,80 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
           );
         }}
       />
-      {check && (
+      {action === 'merge' && (
         <Choice
-          label="Sonuç"
-          value={outcome}
-          options={[
-            { id: 'swimming', name: 'Serbest yüzüş' },
-            { id: 'pending', name: 'Beklemede' },
-            { id: 'failed', name: 'Başarısız' },
-          ]}
-          onChange={setOutcome}
+          label="Hedef parti · kaynak kapanacak"
+          value={mergeTarget}
+          options={others.map((b) => ({
+            id: b.id,
+            name: [
+              b.sourceTankLabel || b.pairCode || b.fishTypeName,
+              displayDate(b.eggCollectedOn),
+              batchCount(b),
+              b.id.slice(-5),
+            ].join(' · '),
+          }))}
+          onChange={setMergeTarget}
         />
+      )}
+      {action.startsWith('correct') && (
+        <Text style={ui.muted}>
+          Yalnız ölçüm geçmişi düzelir. Güncel adet değişmez.
+        </Text>
+      )}
+      {check && (
+        <>
+          <View style={ui.row}>
+            <Btn
+              label="Çıktı"
+              alt={outcome !== 'swimming'}
+              onPress={() => setOutcome('swimming')}
+            />
+            {!batch.freeSwimmingOn && (
+              <>
+                <Btn
+                  label="Çıkmadı"
+                  alt={outcome !== 'failed'}
+                  onPress={() => setOutcome('failed')}
+                />
+                <Btn
+                  label="Bekle"
+                  alt={outcome !== 'pending'}
+                  onPress={() => setOutcome('pending')}
+                />
+              </>
+            )}
+          </View>
+          <Text style={ui.muted}>
+            {outcome === 'swimming'
+              ? 'Serbest yüzüş gözlendi.'
+              : outcome === 'failed'
+                ? 'Yalnız bu parti kapanır.'
+                : 'Sonuç bir sonraki kontrolde girilebilir.'}
+          </Text>
+        </>
+      )}
+      {needsTarget && action !== 'stock' && (
+        <View style={ui.row}>
+          {targets
+            .filter(
+              (o) =>
+                o.name.includes('Yavru tankı') &&
+                o.id !== batch.tankId + '|' + batch.sectionId,
+            )
+            .slice(0, 4)
+            .map((o) => (
+              <Btn
+                key={o.id}
+                label={
+                  o.name.split(' · ')[0] +
+                  (o.name.includes('Boş') ? ' · Boş' : ' · Dolu')
+                }
+                alt={o.id !== target}
+                onPress={() => setTarget(o.id)}
+              />
+            ))}
+        </View>
       )}
       {needsTarget && (
         <Choice
@@ -719,7 +955,7 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
       )}
       {needsCount && (!check || kind !== 'unknown') && (
         <Field
-          label="Adet"
+          label={check ? 'Adet (isteğe bağlı)' : 'Adet'}
           value={qty}
           onChangeText={setQty}
           keyboardType="number-pad"
@@ -743,7 +979,30 @@ function FryForm({ batch, onClose }: { batch: FryBatch; onClose: () => void }) {
       )}
       <Field label="Not" value={note} onChangeText={setNote} />
       {error !== '' && <Text style={ui.error}>{error}</Text>}
-      <Btn label="Kaydet" onPress={submit} disabled={busy || !d.ready} />
+      <Btn
+        label="Kaydet"
+        onPress={() =>
+          check && outcome === 'failed'
+            ? Alert.alert(
+                'Çıkmadı olarak kaydet?',
+                'Yalnız seçilen parti kapanacak.',
+                [
+                  { text: 'Vazgeç' },
+                  { text: 'Partiyi kapat', onPress: submit },
+                ],
+              )
+            : action === 'merge' || action === 'close'
+              ? Alert.alert(
+                  action === 'merge'
+                    ? 'Partiler birleştirilsin mi?'
+                    : 'Parti kapatılsın mı?',
+                  'Kaynak parti kapanacak.',
+                  [{ text: 'Vazgeç' }, { text: 'Onayla', onPress: submit }],
+                )
+              : submit()
+        }
+        disabled={busy || !d.ready || (action === 'merge' && !mergeTarget)}
+      />
     </Dialog>
   );
 }
@@ -1118,6 +1377,61 @@ function SaleEdit({ sale, onClose }: { sale: Sale; onClose: () => void }) {
         onChange={setCustomer}
       />
       <Field label="Satış tarihi" value={date} onChangeText={setDate} />
+      {d.ready && !items.some((i) => i.legacyStock) && (
+        <Choice
+          label="Stoktan kalem ekle"
+          value=""
+          options={d.current.stocks
+            .filter(
+              (s) =>
+                cartStockAvailable(s, d.current.tanks) &&
+                s.purpose !== 'breeding' &&
+                !items.some((i) => i.stockId === s.id),
+            )
+            .map((s) => ({
+              id: s.id!,
+              name: [
+                locationName(
+                  d.current.tanks.find((t) => t.id === s.tankId),
+                  s.sectionId,
+                ),
+                s.fishTypeName,
+                gradeLabel(s.grade),
+                portion(s),
+              ].join(' · '),
+            }))}
+          onChange={(id) => {
+            try {
+              const s = d.current.stocks.find((x) => x.id === id)!;
+              const price = Number(s.estimatedPrice || 0);
+              const {
+                id: lineId,
+                estimated,
+                inventoryId,
+                ...line
+              } = makeCartLine(
+                s,
+                d.current.tanks.find((t) => t.id === s.tankId)!,
+                { quantity: 1, gift: 0, unitPrice: price },
+                operationId(),
+              );
+              setItems((old) => [
+                ...old,
+                {
+                  ...line,
+                  ...saleAmounts(1, 0, price, line.unitCost),
+                  mortality: 0,
+                  qtyText: '1',
+                  giftText: '0',
+                  priceText: String(price),
+                },
+              ]);
+            } catch (e) {
+              setError(errorMessage(e));
+            }
+          }}
+        />
+      )}
       {items.map((i, index) => (
         <Card key={index}>
           <Text style={ui.label}>

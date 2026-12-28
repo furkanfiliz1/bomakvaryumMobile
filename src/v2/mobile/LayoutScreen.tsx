@@ -1,3 +1,8 @@
+import { partitions, resolveSection } from '../utils/partitions';
+import { Groups, PlanEditor } from './PlanEditor';
+import { canWalk, walkStart, faceRack } from './sceneGeometry';
+import { groupedRackLabels } from '../utils/tankGrouping';
+import { countAlerts } from '../utils/dashboardAlerts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
@@ -35,6 +40,8 @@ const points = (p: { x: number; y: number }[]) =>
 export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   const d = useDataV2();
   const plan = d.view.published?.plan;
+  const [editor, setEditor] = useState<'edit' | 'group'>();
+  const [tour, setTour] = useState(false);
   const [floor, setFloor] = useState('');
   const [room, setRoom] = useState('');
   const [mode, setMode] = useState<'2d' | '3d'>('2d');
@@ -48,7 +55,39 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   const rooms = plan?.rooms.filter((r) => r.floorId === activeFloor?.id) || [];
   const activeRoom = rooms.find((r) => r.id === room) || rooms[0];
   const racks = plan?.racks.filter((r) => r.roomId === activeRoom?.id) || [];
+  const rackNames = useMemo(
+    () =>
+      plan
+        ? groupedRackLabels(
+            plan,
+            d.current.tanks,
+            d.view.published?.tankGrouping,
+          )
+        : {},
+    [plan, d.current.tanks, d.view.published?.tankGrouping],
+  );
+  const alertIds = useMemo(
+    () => new Set(countAlerts(d.current.stocks).rows.map((s) => s.tankId)),
+    [d.current.stocks],
+  );
+  const tourRacks = racks.filter((r) =>
+    plan?.tanks.some((t) => t.rackId === r.id && alertIds.has(t.id)),
+  );
   const roomBounds = extent(activeRoom?.outline || []);
+  const start = useMemo(
+    () =>
+      activeRoom
+        ? walkStart(
+            {
+              x: roomBounds.x + roomBounds.w / 2,
+              z: roomBounds.z + roomBounds.d / 2,
+            },
+            activeRoom.outline,
+            racks,
+          )
+        : undefined,
+    [activeRoom, plan],
+  );
   const [camera, setCamera] = useState<Camera>(
     initialCamera(
       roomBounds.x + roomBounds.w / 2,
@@ -70,6 +109,37 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
     width / Math.max(1, roomBounds.w + 100),
     height / Math.max(1, roomBounds.d + 180),
   );
+  const eggs = useMemo(() => {
+    const locations = new Map<string, Map<string, number>>();
+    for (const t of d.current.tanks) {
+      const pending = d.batches.rows.filter(
+        (b) =>
+          b.tankId === t.id &&
+          b.stage !== 'closed' &&
+          !b.firstCheck &&
+          !b.freeSwimmingOn &&
+          (b.stage === 'eggs' ||
+            (b.trackingVersion === 1 &&
+              !b.parentBatchId &&
+              !b.sourceBatchIds?.length &&
+              !b.growoutCheckpoint &&
+              !b.productionReleased)),
+      );
+      if (!pending.length) continue;
+      const slots = new Set(
+        pending.map((b) => resolveSection(t, b.sectionId)?.id),
+      );
+      const offsets = new Map<string, number>();
+      let start = 0;
+      for (const part of partitions(t)) {
+        if (slots.has(part.id))
+          offsets.set(part.id, (start + part.share / 2) / 10000);
+        start += part.share;
+      }
+      if (offsets.size) locations.set(t.id!, offsets);
+    }
+    return locations;
+  }, [d.batches.rows, d.current.tanks]);
   const tankRows = d.current.rows;
   const labelFor = (id: string, fallback: string) => {
     const labels = tankRows.filter((r) => r.tankId === id).map((r) => r.code);
@@ -79,6 +149,13 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   };
   const roomTanks =
     plan?.tanks.filter((t) => racks.some((r) => r.id === t.rackId)) || [];
+  function focusRack(id: string) {
+    const item = racks.find((r) => r.id === id);
+    if (item && activeRoom) {
+      setRackId(id);
+      setCamera(faceRack(item, activeRoom.outline, racks));
+    }
+  }
   const joystick = useRef({ x: 0, y: 0 });
   const dragging = useRef({ x: 0, y: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -89,6 +166,15 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
       if (!j.x && !j.y) return;
       setCamera((c) => {
         const v = rotate(j.x * 5, (c.mode === 'walk' ? -j.y : j.y) * 5, -c.yaw);
+        if (c.mode === 'walk' && activeRoom) {
+          const x = canWalk({ x: c.x + v.x, z: c.z }, activeRoom.outline, racks)
+            ? c.x + v.x
+            : c.x;
+          const z = canWalk({ x, z: c.z + v.z }, activeRoom.outline, racks)
+            ? c.z + v.z
+            : c.z;
+          return { ...c, x, z };
+        }
         return {
           ...c,
           x: Math.max(
@@ -106,7 +192,16 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
       clearInterval(move);
       joystick.current = { x: 0, y: 0 };
     };
-  }, [mode, roomBounds.x, roomBounds.z, roomBounds.w, roomBounds.d]);
+  }, [
+    mode,
+    activeRoom,
+    plan,
+    full,
+    roomBounds.x,
+    roomBounds.z,
+    roomBounds.w,
+    roomBounds.d,
+  ]);
   const joystickResponder = useMemo(
     () =>
       PanResponder.create({
@@ -236,10 +331,12 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
               plan?.tanks.some((t) => t.id === x.tankId && t.rackId === r.id),
             );
             const names = sections.map((s) => s.code);
-            const label = names.length
-              ? names[0] +
-                (names.length > 1 ? '–' + names[names.length - 1] : '')
-              : r.name;
+            const label =
+              rackNames[r.id] ||
+              (names.length
+                ? names[0] +
+                  (names.length > 1 ? '–' + names[names.length - 1] : '')
+                : r.name);
             return (
               <G
                 key={r.id}
@@ -251,7 +348,13 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
                   y={-r.d / 2}
                   width={r.w}
                   height={r.d}
-                  fill={rackId === r.id ? '#f2ba76' : '#a9cbd8'}
+                  fill={
+                    rackId === r.id
+                      ? '#f2ba76'
+                      : tourRacks.includes(r)
+                        ? '#fce5bf'
+                        : '#a9cbd8'
+                  }
                   stroke="#23657e"
                   strokeWidth={2}
                 />
@@ -311,9 +414,58 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
                           : '#446475'
                     }
                     fillOpacity={index === 4 ? 0.65 : 0.8}
-                    stroke="#98d4e0"
+                    stroke={alertIds.has(t.id) ? '#ffb85b' : '#98d4e0'}
                     strokeWidth={0.7}
                   />
+                  {(index === 2 || index === 0) &&
+                    p.length === 4 &&
+                    Array.from(eggs.get(t.id) || []).map(([slot, offset]) => {
+                      const u = index === 2 ? 1 - offset : offset;
+                      const pos = (axis: 'x' | 'y') =>
+                        ((1 - u) * (p[0][axis] + p[3][axis]) +
+                          u * (p[1][axis] + p[2][axis])) /
+                        2;
+                      const scaleTile = Math.max(
+                        0.18,
+                        Math.min(
+                          1.5,
+                          Math.abs(p[3].y - p[0].y) / 34,
+                          Math.abs(p[1].x - p[0].x) / 18,
+                        ),
+                      );
+                      return (
+                        <G
+                          key={slot}
+                          transform={
+                            'translate(' +
+                            pos('x') +
+                            ' ' +
+                            pos('y') +
+                            ') scale(' +
+                            scaleTile +
+                            ') rotate(23)'
+                          }
+                        >
+                          <Rect
+                            x={-3}
+                            y={-10}
+                            width={6}
+                            height={20}
+                            fill="#eab17a"
+                            stroke="#895123"
+                          />
+                          {[-6, -2, 2, 6].map((y) => (
+                            <Circle
+                              key={y}
+                              cx={0}
+                              cy={y}
+                              r={1}
+                              fill="#fff6cc"
+                            />
+                          ))}
+                        </G>
+                      );
+                    })}
                   {index === 2 && (
                     <SvgText
                       x={cx}
@@ -413,7 +565,11 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
                 label="Sığdır"
                 alt
                 onPress={() =>
-                  setCamera(initialCamera(centerX, centerZ, camera.mode))
+                  setCamera(
+                    camera.mode === 'walk' && start
+                      ? initialCamera(start.x, start.z, 'walk')
+                      : initialCamera(centerX, centerZ),
+                  )
                 }
               />
             </View>
@@ -433,12 +589,46 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
             <Btn
               label="Gezinme"
               alt={camera.mode !== 'walk'}
-              onPress={() => setCamera(initialCamera(centerX, centerZ, 'walk'))}
+              disabled={!start}
+              onPress={() =>
+                start && setCamera(initialCamera(start.x, start.z, 'walk'))
+              }
             />
           </View>
-          <Text style={ui.muted}>
-            3D önizleme · Sola/sağa sürükle, joystick ile hareket et.
-          </Text>
+          {!!racks.length && (
+            <Choice
+              label="Sete git"
+              value={rackId}
+              options={racks.map((r) => ({
+                id: r.id,
+                name: rackNames[r.id] || r.name,
+              }))}
+              onChange={focusRack}
+            />
+          )}
+          {!!tourRacks.length && (
+            <Btn
+              label={'Sayım turu · ' + tourRacks.length + ' set · Sonraki'}
+              alt
+              onPress={() => {
+                const i = tourRacks.findIndex((r) => r.id === rackId);
+                focusRack(tourRacks[(i + 1) % tourRacks.length].id);
+                setTour(true);
+              }}
+            />
+          )}
+          {tour &&
+            !!rackId &&
+            roomTanks
+              .filter((t) => t.rackId === rackId && alertIds.has(t.id))
+              .map((t) => (
+                <Btn
+                  key={t.id}
+                  alt
+                  label={labelFor(t.id, t.code) + ' · Sayım'}
+                  onPress={() => open(t.id)}
+                />
+              ))}
         </>
       )}
       {mode === '2d' &&
@@ -448,12 +638,15 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
           .map((t) => (
             <Card key={t.id}>
               <View style={ui.between}>
-                <Text style={ui.label}>
+                <Text style={[ui.label, { flex: 1 }]}>
                   {tankRows
                     .filter((r) => r.tankId === t.id)
                     .map((r) => r.code)
                     .join(' / ') || t.code}
                 </Text>
+                {eggs.has(t.id) && (
+                  <Text style={{ color: '#88511a' }}>◩ Yumurta</Text>
+                )}
                 <Btn label="Aç" alt onPress={() => open(t.id)} />
               </View>
             </Card>
@@ -463,6 +656,20 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
   return (
     <Page>
       {!full && content}
+      {!full && d.ready && (
+        <View style={ui.row}>
+          <Btn alt label="Planı düzenle" onPress={() => setEditor('edit')} />
+          {!!plan && (
+            <Btn
+              alt
+              label="Setleri grupla"
+              onPress={() => setEditor('group')}
+            />
+          )}
+        </View>
+      )}
+      {editor === 'edit' && <PlanEditor onClose={() => setEditor(undefined)} />}
+      {editor === 'group' && <Groups onClose={() => setEditor(undefined)} />}
       {full && (
         <Modal
           visible
@@ -488,7 +695,13 @@ export function LayoutScreen({ addToCart }: { addToCart: AddToCart }) {
                 .map((r) => (
                   <Btn
                     key={r.id}
-                    label={r.code + ' · ' + r.usage}
+                    label={
+                      r.code +
+                      ' · ' +
+                      (eggs.get(r.tankId)?.has(r.slot || 'main')
+                        ? 'Yumurta'
+                        : r.usage)
+                    }
                     onPress={() => {
                       setPhysical('');
                       setSelected(r);

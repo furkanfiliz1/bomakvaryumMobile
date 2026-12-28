@@ -45,3 +45,17 @@ test('walking perspective clips near-plane intersections and does not project be
   assert.ok(clipNear(poly).every(p=>p.z>=12));
   assert.ok(projectFace(poly,camera,1,300,300).points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
 });
+test('walk camera stays outside rotated racks and faces the selected rack',()=>{
+ const {canWalk,walkStart,faceRack,rotate}=store().load('src/v2/mobile/sceneGeometry.ts');
+ const room=[{x:0,z:0},{x:500,z:0},{x:500,z:400},{x:0,z:400}],r={x:250,z:200,w:160,d:45,angle:90};
+ assert.equal(canWalk({x:250,z:210},room,[r]),false);
+ assert.equal(canWalk({x:-1,z:200},room,[r]),false);
+ assert.ok(canWalk(walkStart(r,room,[r]),room,[r]));
+ const c=faceRack(r,room,[r]),v=rotate(r.x-c.x,r.z-c.z,c.yaw);
+ assert.ok(Math.abs(v.x)<0.001&&v.z>0);
+});
+test('report export quotes separators, escapes formulas and includes every row',()=>{
+ const {reportText}=store().load('src/v2/mobile/reportExport.ts');
+ const out=reportText([{label:'=A1',value:'1;2',detail:'a"b'},{label:'D2',value:'3',detail:'a\nb'}]);
+ assert.equal(out.split('\r\n').length,3);assert.ok(out.includes(`"'=A1";"1;2";"a""b"`));
+});

@@ -1,3 +1,5 @@
+import { FryForm } from './BusinessScreens';
+import { locationName } from '../utils/partitions';
 import React, { useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useDataV2, operationId } from './data';
@@ -168,6 +170,8 @@ export function TasksScreen({
     d.taskStates.rows,
     today,
   );
+  const [checkId, setCheckId] = useState('');
+  const check = d.batches.rows.find((b) => b.id === checkId);
   const [selected, setSelected] = useState<(typeof tasks)[number]>();
   const [note, setNote] = useState('');
   const [until, setUntil] = useState('');
@@ -203,12 +207,26 @@ export function TasksScreen({
           {d.error || d.taskStates.error || 'Yükleniyor...'}
         </Text>
       )}
+      {check && (
+        <FryForm initial="check" batch={check} onClose={() => setCheckId('')} />
+      )}
       {ready && !tasks.length && <Text style={ui.muted}>Bekleyen iş yok.</Text>}
       {ready &&
         tasks.map((t) => (
           <Card key={t.id}>
             <Text style={ui.label}>
-              {t.pairCode} · {t.label}
+              {(() => {
+                const b = d.batches.rows.find((x) => x.id === t.batchId);
+                return b
+                  ? (b.sourceTankLabel || b.pairCode) +
+                      ' → ' +
+                      locationName(
+                        d.current.tanks.find((x) => x.id === b.tankId),
+                        b.sectionId,
+                      )
+                  : t.pairCode;
+              })()}{' '}
+              · {t.label}
             </Text>
             <Text style={ui.muted}>
               {t.age == null ? '' : t.age + ' gün'}
@@ -216,8 +234,12 @@ export function TasksScreen({
             </Text>
             <View style={ui.row}>
               <Btn
-                label={t.kind === 'check' ? 'Yavruya git' : 'Çiftlere git'}
-                onPress={t.kind === 'check' ? openFry : openPair}
+                label={t.kind === 'check' ? 'Çıktı / çıkmadı' : 'Çiftlere git'}
+                onPress={
+                  t.kind === 'check'
+                    ? () => (t.batchId ? setCheckId(t.batchId) : openFry())
+                    : openPair
+                }
               />
               {t.trialDay !== 40 && (
                 <Btn

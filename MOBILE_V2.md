@@ -78,3 +78,12 @@ iOS gerçek cihaz ve selectbox regresyonu ayrı test edilecek. Android debug dı
 - Finans ekranlarına satış, alış ve gider düzenleme/iptal, tahsilat detayı ve geçmişi, manuel kasa hareketleri eklendi. Çift düzenleme, deneme, eş değişimi ve kapatma servisleri bağlandı. Alış maliyeti üretim maliyeti olarak sunulmaz.
 - Kullanıcı ekranı şifre göstermeyen salt okunur liste; hesap yönetimi Firebase Auth üzerinden yapılır. Eski yönetim servisleri korumalı silme kullanır.
 - Web ile tam eşitlik henüz sağlanmadı: gerçek 3D motoru, yerleşim editörü, çok kaynaklı stok birleştirme, gelişmiş yavru işlemlerinin tümü, satış düzenlemede yeni satır ekleme, rapor dışa aktarımı ve native cihaz doğrulaması açık.
+
+## Yerleşim ve üretim hızlı işlemleri
+
+- Çiftler listesinden tank, tür veya çift koduyla ara. Tek satırdaki tank etiketi düzenleme ve geçmişi, Yavru al ise yumurta formunu açar.
+- Yerleşimden bölümü açıp Yavru al veya Yavru taşı seç. İlk dört yavru hedefi ve doluluk gösterilir. Tam listeden başka bir tank veya aynı tankta başka bir bölme de seçilebilir.
+- İş takibinde doğrudan parti kontrolü açılır. Çıktı mevcut serbest yüzüş ilk kontrolünü ifade eder. Adet isteğe bağlıdır. Bekle sonucu partiyi açık tutar. Çıkmadı onayla partiyi kapatır. Pozitif sayımın üzerine başarısız sonuç yazılmaz.
+- Yerleşimde set odağı, sayım turu, yürüyüş sınırları ve bölüm bazlı yumurta fayansı bulunur. Taslakta kat, alan, kapı, set, raf ve tank eklenir. Set konumu ve açısı düzenlenebilir. Set gruplama ve bölme işlemleri yayındaki plana uygulanır. Mobil taslak kimliği Firebase Auth UID olduğu için web taslağı ayrı kalır.
+- Çiftsiz yavru girişi, birleştirme, geçmiş ve ölçüm düzeltmesi, çoklu stok dağıtımı ve satışa yeni kalem ekleme desteklenir. Rapor paylaşımı filtrelenmiş satırları CSV metni olarak paylaşım paneline verir.
+- Fiziksel cihaz, tam native derleme, gerçek zamanlı 3D motoru, webdeki tüm kroki araçları, dosya olarak dışa aktarım ve hesap yönetimi eşitliği açık.

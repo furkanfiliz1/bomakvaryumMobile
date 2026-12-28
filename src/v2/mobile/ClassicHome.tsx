@@ -545,6 +545,7 @@ const styles = StyleSheet.create({
   contentContainer: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
+    paddingBottom: spacing.xxl,
   },
   loadingContainer: {
     flex: 1,
@@ -560,6 +561,8 @@ const styles = StyleSheet.create({
 
   // Header
   header: {
+    flexWrap: 'wrap',
+    gap: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -582,6 +585,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.primary[200],
     paddingHorizontal: spacing.md,
+    minHeight: 44,
     paddingVertical: spacing.xs + 2,
     borderRadius: borderRadius.xl,
     gap: spacing.xs,
@@ -627,6 +631,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    minHeight: 44,
     paddingVertical: spacing.xs + 2,
   },
   summaryLabel: {

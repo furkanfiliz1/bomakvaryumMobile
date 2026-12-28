@@ -1,3 +1,4 @@
+function copyGeometry<T>(value:T):T{return JSON.parse(JSON.stringify(value)) as T}
 import { refreshShelves, validateShelfRule } from './shelves';
 import { measurementImport } from './measurementImport';
 import type { Door, Floor, Plan, Point, Rack, Room, Zone, Placement } from '../types/layout';
@@ -148,7 +149,7 @@ export function removeGeometry(plan: Plan, kind: GeometryKind, id: string) {
   };
 }
 export function validatePlan(plan: Plan) {
-  if (new TextEncoder().encode(JSON.stringify(plan)).length > 680000) throw Error('Plan tek kayıt sınırını aşıyor.');
+  if (encodeURIComponent(JSON.stringify(plan)).replace(/%[0-9A-F]{2}/g,"_").length > 680000) throw Error('Plan tek kayıt sınırını aşıyor.');
   for (const n of Object.values(plan.counters))
     if (!Number.isSafeInteger(n) || n < 0 || n > 1000000) throw Error('Geçersiz tank sayacı.');
   const ids = new Set<string>(),
@@ -302,13 +303,13 @@ export function checkChangedRackCapacities(before: Plan, after: Plan) {
 }
 export type RackClipboard = { rack: Rack; tanks: Placement[] };
 export function captureRack(plan: Plan, rack: Rack): RackClipboard {
-  return structuredClone({ rack, tanks: plan.tanks.filter((t) => t.rackId === rack.id) });
+  return copyGeometry({ rack, tanks: plan.tanks.filter((t) => t.rackId === rack.id) });
 }
 export function pasteRack(plan: Plan, clipboard: RackClipboard, room: Room, id: () => string, anchor?: Rack) {
   const { rack: source, tanks } = clipboard;
   const bounds = extent(room.outline);
   const target: Rack = {
-    ...structuredClone(source),
+    ...copyGeometry(source),
     id: id(),
     roomId: room.id,
     name: source.name.slice(0, 70) + ' kopya',
@@ -522,20 +523,20 @@ export function duplicateFloor(plan: Plan, floorId: string, id: () => string) {
   const base = floor.name.slice(0, 64);
   let name = base + ' kopya';
   for (let n = 2; plan.floors.some((item) => item.name === name); n++) name = base + ' kopya ' + n;
-  plan.floors.push({ ...structuredClone(floor), name, id: target });
+  plan.floors.push({ ...copyGeometry(floor), name, id: target });
   for (const room of plan.rooms.filter((item) => item.floorId === floorId)) {
     const roomId = id();
     plan.rooms.push({
-      ...structuredClone(room),
+      ...copyGeometry(room),
       id: roomId,
       floorId: target,
       doors: room.doors.map((door) => ({ ...door, id: id() })),
     });
     for (const rack of plan.racks.filter((item) => item.roomId === room.id)) {
       const rackId = id();
-      plan.racks.push({ ...structuredClone(rack), roomId, id: rackId });
+      plan.racks.push({ ...copyGeometry(rack), roomId, id: rackId });
       for (const tank of plan.tanks.filter((item) => item.rackId === rack.id)) {
-        const copy = structuredClone(tank);
+        const copy = copyGeometry(tank);
         delete copy.sourceCode;
         plan.tanks.push({ ...copy, rackId, id: id(), code: nextCode(plan, rack.prefix) });
       }
@@ -556,7 +557,7 @@ export function appendShelf(plan: Plan, rackId: string, id: () => string, source
   // Manual racks keep their last pitch if the current top tank fits.
   rack.shelfHeights.push(top + (step >= lastHeight + 3 ? step : (lastHeight || 50) + 23));
   for (const tank of tanks.filter((item) => item.level === sourceLevel)) {
-    const copy = structuredClone(tank);
+    const copy = copyGeometry(tank);
     delete copy.sourceCode;
     plan.tanks.push({ ...copy, id: id(), level, code: nextCode(plan, rack.prefix) });
   }
