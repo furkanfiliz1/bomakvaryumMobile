@@ -6,7 +6,6 @@ import FishCategoriesScreen from '../screens/FishCategories/FishCategoriesScreen
 import FishSpeciesScreen from '../screens/FishSpecies/FishSpeciesScreen';
 import CustomersScreen from '../screens/Customers/CustomersScreen';
 import SuppliersScreen from '../screens/Suppliers/SuppliersScreen';
-import UsersScreen from '../screens/Users/UsersScreen';
 import PurchasesScreen from '../screens/Purchases/PurchasesScreen';
 import TanksScreen from '../screens/Tanks/TanksScreen';
 import CashScreen from '../screens/Cash/CashScreen';
@@ -20,8 +19,8 @@ import {
 } from 'react-native';
 import Icon from '../components/Icon';
 import { colors } from '../theme/colors';
-import { useAppDispatch } from '../hooks';
-import { authRedux } from '../store';
+import { signOut } from 'firebase/auth';
+import { getTestAuth } from '../config/firebase';
 import { useNotice } from '../components/Notice';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -82,16 +81,9 @@ const moreItems: Array<{
     icon: 'users',
     description: 'Müşteri listesi ve bilgileri',
   },
-  {
-    name: 'Users',
-    title: 'Kullanıcılar',
-    icon: 'user',
-    description: 'Kullanıcı yönetimi',
-  },
 ];
 
 function ListFooter() {
-  const dispatch = useAppDispatch();
   const notice = useNotice();
 
   const handleLogout = () => {
@@ -105,7 +97,17 @@ function ListFooter() {
       cancelTitle: 'İptal',
       icon: 'log-out',
     })
-      .then(() => dispatch(authRedux.logout()))
+      .then(async () => {
+        try {
+          await signOut(getTestAuth());
+        } catch {
+          notice({
+            variant: 'error',
+            title: 'Çıkış yapılamadı',
+            message: 'Tekrar deneyin.',
+          });
+        }
+      })
       .catch(() => {});
   };
 
@@ -164,7 +166,6 @@ const ReportsScreen = () => (
 const FishCategoriesPlaceholder = FishCategoriesScreen;
 const FishSpeciesPlaceholder = FishSpeciesScreen;
 const CustomersPlaceholder = CustomersScreen;
-const UsersPlaceholder = UsersScreen;
 
 export default function MoreStack() {
   return (
@@ -219,11 +220,6 @@ export default function MoreStack() {
         name="Customers"
         component={CustomersPlaceholder}
         options={{ title: 'Müşteriler' }}
-      />
-      <Stack.Screen
-        name="Users"
-        component={UsersPlaceholder}
-        options={{ title: 'Kullanıcılar' }}
       />
     </Stack.Navigator>
   );

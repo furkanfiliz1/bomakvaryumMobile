@@ -1,43 +1,76 @@
-/**
- * Bom Akvaryum Mobile App
- * Web projesindeki (bomakvaryumotomasyon) App.tsx yapısının React Native karşılığı.
- *
- * Provider (Redux) + PersistGate + NavigationContainer + SafeAreaProvider
- *
- * @format
- */
-
 import React from 'react';
-import { StatusBar, useColorScheme } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { StatusBar, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { store, persistor } from './src/store';
 import RootNavigation from './src/navigation';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { NoticeProvider } from './src/components/Notice';
-
-const rootStyle = { flex: 1 } as const;
+import { isTestEnvironment } from './src/config/firebase';
+import { colors, spacing, typography } from './src/theme';
 
 function App() {
-  const isDarkMode = useColorScheme() === 'dark';
-
   return (
-    <GestureHandlerRootView style={rootStyle}>
-      <Provider store={store}>
-        <PersistGate loading={null} persistor={persistor}>
-          <SafeAreaProvider>
-            <StatusBar
-              barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-            />
-            <NoticeProvider>
-              <RootNavigation />
-            </NoticeProvider>
-          </SafeAreaProvider>
-        </PersistGate>
-      </Provider>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <StatusBar barStyle="dark-content" />
+        {isTestEnvironment ? (
+          <Provider store={store}>
+            <PersistGate loading={null} persistor={persistor}>
+              <NoticeProvider>
+                <SafeAreaView edges={['top']} style={styles.banner}>
+                  <Text style={styles.bannerText}>TEST ORTAMI</Text>
+                </SafeAreaView>
+                <View style={styles.root}>
+                  <RootNavigation />
+                </View>
+              </NoticeProvider>
+            </PersistGate>
+          </Provider>
+        ) : (
+          <SafeAreaView style={styles.blocked}>
+            <Text style={styles.title}>Test sürümü gerekli</Text>
+            <Text style={styles.message}>
+              Bu sürümde canlı veri bağlantısı kapalı.
+            </Text>
+          </SafeAreaView>
+        )}
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  banner: {
+    backgroundColor: colors.warning[200],
+    paddingBottom: spacing.xs,
+  },
+  bannerText: {
+    ...typography.caption,
+    color: colors.warning[900],
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  blocked: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+    backgroundColor: colors.background,
+    gap: spacing.sm,
+  },
+  title: {
+    ...typography.h3,
+    color: colors.neutral[900],
+    textAlign: 'center',
+  },
+  message: {
+    ...typography.body2,
+    color: colors.neutral[700],
+    textAlign: 'center',
+  },
+});
 
 export default App;

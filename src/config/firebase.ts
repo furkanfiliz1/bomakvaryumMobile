@@ -1,18 +1,41 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
+import { isTestEnvironmentEnabled } from './environment';
 
-// Web projesindeki (bomakvaryumotomasyon) firebase.ts ile aynı config
-const firebaseConfig = {
-  apiKey: 'AIzaSyAC8MCfS7FXcm4f7DzyP6EtGi7j1ztbxqU',
-  authDomain: 'bomakvaryum-d98d2.firebaseapp.com',
-  databaseURL: 'https://bomakvaryum-d98d2-default-rtdb.europe-west1.firebasedatabase.app',
-  projectId: 'bomakvaryum-d98d2',
-  storageBucket: 'bomakvaryum-d98d2.firebasestorage.app',
-  messagingSenderId: '1007339268927',
-  appId: '1:1007339268927:web:8beafef94a748314ebc18a',
+// Public Firebase client configuration, shared with the web test environment.
+// Release builds remain disabled until the deployment task configures them.
+const testFirebaseConfig = {
+  apiKey: 'AIzaSyCR7RK682eD-MJ79TnkbSyRcQODtfEW1HU',
+  authDomain: 'bomakvaryum-test.firebaseapp.com',
+  projectId: 'bomakvaryum-test',
+  storageBucket: 'bomakvaryum-test.firebasestorage.app',
+  messagingSenderId: '269724505931',
+  appId: '1:269724505931:web:078181c0da2826c2897ace',
+  measurementId: 'G-LSHSQVK3QG',
 };
 
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+export const isTestEnvironment = isTestEnvironmentEnabled(
+  __DEV__,
+  testFirebaseConfig.projectId,
+);
+
+const appName = isTestEnvironment ? 'bom-mobile-test' : 'bom-mobile-disabled';
+const config = isTestEnvironment
+  ? testFirebaseConfig
+  : { projectId: 'demo-bom-mobile-disabled', apiKey: 'disabled' };
+
+const app =
+  getApps().find(existing => existing.name === appName) ??
+  initializeApp(config, appName);
 
 export const db = getFirestore(app);
+
+export function getTestAuth() {
+  if (!isTestEnvironment) {
+    throw new Error('Mobile test environment is disabled.');
+  }
+  return getAuth(app);
+}
+
 export default app;

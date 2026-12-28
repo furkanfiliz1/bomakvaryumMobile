@@ -9,7 +9,9 @@ import * as authRedux from './slices/auth';
 export { authRedux };
 
 const persistConfig = {
-  key: 'auth',
+  key: 'mobile-test-auth-v2',
+  // Never restore a legacy token or persist Firebase session credentials.
+  blacklist: ['token', 'accessToken', 'user', 'permissions'],
   version: 1,
   storage: AsyncStorage,
 };

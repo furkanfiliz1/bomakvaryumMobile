@@ -12,9 +12,8 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import Icon from '../../components/Icon';
 import { Form, fields } from '../../components/Form';
 import LoadingButton from '../../components/LoadingButton';
-import { useAppDispatch } from '../../hooks';
-import { authRedux } from '../../store';
-import { userService } from '../../services/userService';
+import { signInWithEmailAndPassword } from 'firebase/auth';
+import { getTestAuth } from '../../config/firebase';
 import { useNotice } from '../../components/Notice';
 import yup from '../../validation';
 import { colors } from '../../theme/colors';
@@ -25,14 +24,13 @@ const initialValues = {
 };
 
 const schema = yup.object({
-  UserName: fields.text.required('Bu alan zorunludur').label('Kullanıcı Adı'),
+  UserName: fields.text.email('Geçerli bir e-posta girin').required('Bu alan zorunludur').label('E-posta'),
   Password: fields.password.required('Bu alan zorunludur').label('Şifre'),
 });
 
 type FormValues = yup.InferType<typeof schema>;
 
 export default function LoginScreen() {
-  const dispatch = useAppDispatch();
   const notice = useNotice();
   const [isLoading, setIsLoading] = useState(false);
 
@@ -44,46 +42,16 @@ export default function LoginScreen() {
   const onSubmit = async (values: FormValues) => {
     setIsLoading(true);
     try {
-      const user = await userService.validateUser(
-        values.UserName,
+      await signInWithEmailAndPassword(
+        getTestAuth(),
+        values.UserName.trim(),
         values.Password,
       );
-
-      if (user) {
-        const token = `token_${Math.random()
-          .toString(36)
-          .substr(2, 9)}_${Date.now()}`;
-
-        dispatch(
-          authRedux.login({
-            token,
-            user: {
-              userName: user.username,
-              email: `${user.username}@example.com`,
-            },
-          }),
-        );
-
-        notice({
-          variant: 'success',
-          title: 'Başarılı',
-          message: `Hoşgeldiniz ${user.username}!`,
-          icon: 'check-circle',
-        });
-      } else {
-        notice({
-          variant: 'error',
-          title: 'Başarısız',
-          message: 'Kullanıcı adı veya şifre yanlış',
-          icon: 'x-circle',
-        });
-      }
-    } catch (error) {
-      console.error('Login error:', error);
+    } catch {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'Giriş işlemi sırasında hata oluştu',
+        message: 'Test hesabı ile giriş yapılamadı. E-posta, şifre ve bağlantıyı kontrol edin.',
         icon: 'alert-circle',
       });
     } finally {
@@ -107,14 +75,14 @@ export default function LoginScreen() {
             <View style={styles.logoBox}>
               <Icon name="anchor" size={32} color={colors.error[700]} />
             </View>
-            <Text style={styles.portalTitle}>Operasyonel Portal</Text>
+            <Text style={styles.portalTitle}>Bom Akvaryum</Text>
             <View style={styles.portalTitleLine} />
           </View>
 
           {/* Form Area */}
           <View style={styles.formContainer}>
             <Text style={styles.formTitle}>Giriş Yap</Text>
-            <Text style={styles.formSubtitle}>Hesabınıza giriş yapın</Text>
+            <Text style={styles.formSubtitle}>Firebase test hesabınızla giriş yapın</Text>
 
             <View style={styles.formFields}>
               <Form form={form} schema={schema}>

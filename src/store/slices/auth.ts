@@ -28,6 +28,8 @@ const authSlice = createSlice({
     logout: (state) => {
       state.token = '';
       state.user = undefined;
+      state.accessToken = undefined;
+      state.permissions = [];
     },
     setAccessToken: (state, action: PayloadAction<string>) => {
       state.accessToken = action.payload;
