@@ -1,4 +1,9 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+  type Href,
+} from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ScrollView,
@@ -7,10 +12,9 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Choice } from '../../components/choice';
+import { Choice, Panel } from '../../components/choice';
 import {
   Button,
-  Card,
   color,
   Loading,
   Notice,
@@ -38,6 +42,8 @@ const views = [
 export default function PlacementScreen() {
   const { data, dataError } = usePilot();
   const router = useRouter();
+  const focused = useIsFocused();
+  const [showActions, setShowActions] = useState(false);
   const params = useLocalSearchParams<{ tank?: string; section?: string }>();
   const opened = useRef('');
   const { height } = useWindowDimensions();
@@ -78,6 +84,7 @@ export default function PlacementScreen() {
     setTank(requestedTank.id);
     setPart(params.section || '');
     setMode('front');
+    setShowActions(true);
   }, [
     requestedKey,
     requestedTank,
@@ -132,6 +139,7 @@ export default function PlacementScreen() {
   );
   function openRoom(id: string) {
     setRoom(id);
+    setShowActions(false);
     setRack('');
     setTank('');
     setPart('');
@@ -139,10 +147,15 @@ export default function PlacementScreen() {
   }
   function openRack(id: string) {
     setRack(id);
-    setTank(tanks.find((item) => item.rackId === id)?.id || '');
+    const firstTank =
+      mode === '2D' || (mode === '3D' && viewerUnavailable)
+        ? tanks.find((item) => item.rackId === id)?.id
+        : undefined;
+    setTank(firstTank || '');
     setPart('');
+    setShowActions(!!firstTank);
   }
-  function openTank(id: string, section?: string) {
+  function openTank(id: string, section?: string, inspect = true) {
     const next = plan?.tanks.find((item) => item.id === id);
     const nextRack = plan?.racks.find((item) => item.id === next?.rackId);
     const nextRoom = plan?.rooms.find((item) => item.id === nextRack?.roomId);
@@ -152,9 +165,10 @@ export default function PlacementScreen() {
     setRack(nextRack.id);
     setTank(next.id);
     setPart(section || '');
+    setShowActions(inspect);
   }
   function viewerEvent(event: ViewerEvent) {
-    if (event.kind === 'tank') openTank(event.id, event.section);
+    if (event.kind === 'tank') openTank(event.id, event.section, event.inspect);
     if (event.kind === 'room') {
       const nextRoom = plan?.rooms.find(
         (item) => item.id === event.id && item.kind === 'room',
@@ -164,8 +178,13 @@ export default function PlacementScreen() {
       openRoom(nextRoom.id);
     }
   }
+  function openOperation(route: Href) {
+    setShowActions(false);
+    router.navigate(route);
+  }
   const richMode = mode === 'front' || mode === '3D' ? mode : undefined;
   const showViewer =
+    focused &&
     richMode &&
     room &&
     (richMode !== 'front' || frontRack) &&
@@ -183,6 +202,7 @@ export default function PlacementScreen() {
             value={floor?.id}
             onChange={(id) => {
               setFloor(id);
+              setShowActions(false);
               setRoom('');
               setRack('');
               setTank('');
@@ -199,7 +219,10 @@ export default function PlacementScreen() {
         <Segments
           options={views}
           value={mode}
-          onChange={setMode}
+          onChange={(next) => {
+            setMode(next);
+            setShowActions(false);
+          }}
           label="Yerleşim görünümü"
         />
         {mode === 'front' && (
@@ -279,41 +302,46 @@ export default function PlacementScreen() {
         ) : (
           <Notice>Bu katta seçilebilir oda yok.</Notice>
         )}
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: 10 }}
-          keyboardShouldPersistTaps="handled"
-        >
-          {mode === 'floor' || (mode === 'front' && !tank) ? null : !tank ? (
-            <View style={local.row}>
-              <Choice
-                label="Set seç"
-                options={racks}
-                value={rack?.id}
-                onChange={openRack}
-              />
-            </View>
-          ) : (
-            <Card>
-              <View style={local.row}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.heading}>
-                    {part?.label || record?.code || tank.code}
-                  </Text>
-                  <Text style={styles.muted}>
-                    {room?.name} · {rack?.name}
-                  </Text>
-                </View>
-                <Button
-                  outline
-                  onPress={() => {
-                    setTank('');
-                    setRack('');
-                  }}
-                >
-                  Kapat
-                </Button>
-              </View>
+        {(mode === '2D' || (mode === '3D' && viewerUnavailable)) && (
+          <View style={local.row}>
+            <Choice
+              label="Set seç"
+              options={racks}
+              value={rack?.id}
+              onChange={openRack}
+            />
+          </View>
+        )}
+        {focused && tank && showActions && (
+          <Panel
+            compact
+            title={part?.label || record?.code || tank.code}
+            subtitle={[room?.name, rack?.name].filter(Boolean).join(' · ')}
+            onClose={() => setShowActions(false)}
+          >
+            {record?.isActive && part && (
+              <Button
+                icon="plus"
+                onPress={() =>
+                  openOperation({
+                    pathname: '/records',
+                    params: {
+                      screen: 'stock-operations',
+                      tank: record.id,
+                      section: part.id,
+                      source: 'placement',
+                    },
+                  })
+                }
+              >
+                Stok ekle
+              </Button>
+            )}
+            <ScrollView
+              style={local.actionsScroll}
+              contentContainerStyle={local.actionsContent}
+              keyboardShouldPersistTaps="handled"
+            >
               {rackTanks.length > 1 && (
                 <Segments
                   label="Set içindeki akvaryumlar"
@@ -343,26 +371,6 @@ export default function PlacementScreen() {
                     : eggs.length + ' fayans bekliyor'}
                 </Notice>
               )}
-              {record?.isActive && part && (
-                <View style={local.row}>
-                  <Button
-                    outline
-                    onPress={() =>
-                      router.navigate({
-                        pathname: '/records',
-                        params: {
-                          screen: 'stock-operations',
-                          tank: record.id,
-                          section: part.id,
-                          source: 'placement',
-                        },
-                      })
-                    }
-                  >
-                    Stok ekle
-                  </Button>
-                </View>
-              )}
               {pairs.map((pair) => (
                 <View key={pair.id} style={local.row}>
                   <Text style={[styles.label, { flex: 1 }]}>
@@ -371,7 +379,7 @@ export default function PlacementScreen() {
                   <Button
                     outline
                     onPress={() =>
-                      router.navigate({
+                      openOperation({
                         pathname: '/records',
                         params: {
                           screen: 'pairs',
@@ -401,7 +409,7 @@ export default function PlacementScreen() {
                     <Button
                       outline
                       onPress={() =>
-                        router.navigate({
+                        openOperation({
                           pathname: '/records',
                           params: {
                             screen: 'stock-operations',
@@ -419,9 +427,9 @@ export default function PlacementScreen() {
               {!stocks.length && !pairs.length && !eggs.length && (
                 <Text style={styles.muted}>Bu bölümde kayıt yok.</Text>
               )}
-            </Card>
-          )}
-        </ScrollView>
+            </ScrollView>
+          </Panel>
+        )}
       </View>
     </View>
   );
@@ -436,5 +444,7 @@ const local = StyleSheet.create({
     gap: 9,
     backgroundColor: color.background,
   },
+  actionsScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  actionsContent: { gap: 10, paddingBottom: 4 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
 });

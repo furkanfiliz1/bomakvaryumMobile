@@ -11,33 +11,56 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, color, styles } from './ui';
 
 export type Option = { id: string; name: string; detail?: string };
 
 export function Panel({
   title,
+  subtitle,
+  compact,
   children,
   onClose,
 }: {
   title: string;
+  subtitle?: string;
+  compact?: boolean;
   children: ReactNode;
   onClose: () => void;
 }) {
+  const { bottom } = useSafeAreaInsets();
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        style={local.overlay}
+        style={[local.overlay, compact && local.compactOverlay]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={local.dialog} accessibilityViewIsModal>
+        {compact && (
+          <Pressable
+            accessible={false}
+            tabIndex={-1}
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+          />
+        )}
+        <View
+          style={[
+            local.dialog,
+            compact && {
+              maxHeight: '60%',
+              paddingBottom: Math.max(12, bottom),
+            },
+          ]}
+          accessibilityViewIsModal
+        >
           <View style={local.header}>
-            <Text
-              accessibilityRole="header"
-              style={[styles.heading, { flex: 1 }]}
-            >
-              {title}
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text accessibilityRole="header" style={styles.heading}>
+                {title}
+              </Text>
+              {subtitle && <Text style={styles.muted}>{subtitle}</Text>}
+            </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Kapat"
@@ -167,6 +190,7 @@ const local = StyleSheet.create({
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
+  compactOverlay: { backgroundColor: '#17171740' },
   dialog: {
     width: '100%',
     maxWidth: 520,

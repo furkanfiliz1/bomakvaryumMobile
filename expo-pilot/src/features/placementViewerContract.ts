@@ -20,7 +20,7 @@ export type PlacementSnapshot = Pick<
 
 export type ViewerEvent =
   | { kind: 'ready' }
-  | { kind: 'tank'; id: string; section?: string }
+  | { kind: 'tank'; id: string; section?: string; inspect?: boolean }
   | { kind: 'room'; id: string }
   | { kind: 'expanded'; value: boolean };
 
@@ -43,6 +43,7 @@ export function readViewerEvent(raw: string): ViewerEvent | undefined {
       return {
         kind: 'tank',
         id: event.id,
+        inspect: event.inspect !== false,
         section: typeof event.section === 'string' ? event.section : undefined,
       };
   } catch {

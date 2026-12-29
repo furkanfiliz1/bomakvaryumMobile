@@ -11,11 +11,22 @@ Pilot yalnızca `bomakvaryum-test` projesine bağlanır. Pages yayını mevcut t
 
 - **Tanklar** sekmesinde tank veya bölüm ara, oda ve doluluk filtresini kullan. Sağ üstteki grafik simgesi fiziksel tank ve bölüm doluluğunu oda bazında açar.
 - **Hızlı işlem → Çiftten yavru al** ile test envanterine yumurta kaydı gir. Kendi akvaryumu seçildiğinde kaydı damızlık çiftin mevcut bölümüne yazar. Fayans seçildiğinde hedef bölüm seçilir.
-- Yerleşim 2D planı ve döndürülebilir 3D önizlemeyi gösterir. Tam 3D gezinti ve yerleşim düzenleme sonraki adımlardır.
+- Yerleşim 2D planı, Önden ve 3D gezinmeyi gösterir. Akvaryuma dokununca işlem paneli açılır.
 
 ```bash
 npm run typecheck
 npm run export:web
 ```
 
-Fiziksel cihaz denemesi için `npx expo start` ile uyumlu Expo Go sürümünü kullan. App Store ve Play Store yayınları bu pilotun dışındadır.
+Fiziksel cihaz denemesi için `npx expo start` ile uyumlu Expo Go sürümünü kullan.
+
+## iOS TestFlight
+
+`testflight` profili mağaza dağıtımı için iOS paketi üretir. İlk kurulumda Expo projesini kurum hesabına bağla ve `preview` ortamına `.env.example` dosyasındaki iki test Firebase istemci değişkenini ekle. App Store Connect'teki uygulama kaydının Bundle ID değeri `app.json` ile eşleşmeli.
+
+```bash
+npx eas-cli build --platform ios --profile testflight
+npx eas-cli submit --platform ios --profile testflight
+```
+
+Bu adımlar için Expo hesabı ve App Store Connect erişimi gerekir. Paketi TestFlight'ta iç test grubuna App Store Connect üzerinden ekle.
