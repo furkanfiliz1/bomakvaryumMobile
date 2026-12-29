@@ -22,7 +22,7 @@ Fiziksel cihaz denemesi için `npx expo start` ile uyumlu Expo Go sürümünü k
 
 ## iOS TestFlight
 
-`testflight` profili mağaza dağıtımı için iOS paketi üretir. İlk kurulumda Expo projesini kurum hesabına bağla ve `preview` ortamına `.env.example` dosyasındaki iki test Firebase istemci değişkenini ekle. App Store Connect'teki uygulama kaydının Bundle ID değeri `app.json` ile eşleşmeli.
+`testflight` profili mağaza dağıtımı için iOS paketi üretir. İlk kurulumda Expo projesini kurum hesabına bağla ve `preview` ortamına `.env.example` dosyasındaki iki test Firebase istemci değişkenini ekle. Profil mevcut Bom Akvaryum kaydını kullanır. App Store Connect Apple ID `6760677387`, iOS Bundle ID `org.reactjs.native.example.bomakvaryumMobile`. EAS projesini ilk defa bağlarken uzaktaki iOS build numarasını mevcut TestFlight paketleriyle eşitle.
 
 ```bash
 npx eas-cli build --platform ios --profile testflight
