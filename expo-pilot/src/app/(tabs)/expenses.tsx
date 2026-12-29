@@ -1,3 +1,5 @@
+import type { Expense } from '../../../../src/v2/types/expense';
+import { RemoveAction } from '../../components/RemoveAction';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import {
@@ -37,13 +39,15 @@ const paymentLabel = (value?: string) =>
   payments.find((item) => item.id === value)?.name || value || 'Belirtilmemiş';
 
 export default function Expenses() {
-  const { data, dataError, expenseOptions, refresh } = usePilot();
+  const { data, dataError, expenseOptions, deleteExpense, refresh } =
+    usePilot();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [filterOpen, setFilterOpen] = useState(false);
   const [analysis, setAnalysis] = useState(false);
   const [form, setForm] = useState(false);
+  const [editing, setEditing] = useState<Expense>();
   const [saved, setSaved] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [customers, setCustomers] = useState(new Map<string, string>());
@@ -128,6 +132,7 @@ export default function Expenses() {
       onAnalysis={() => setAnalysis(!analysis)}
       onAdd={() => {
         setSaved(false);
+        setEditing(undefined);
         setForm(true);
       }}
     />
@@ -252,13 +257,36 @@ export default function Expenses() {
               <Text style={styles.muted}>{detail.description}</Text>
             )}
           </Card>
+          <Button
+            outline
+            onPress={() => {
+              setEditing(detail);
+              setSelected(undefined);
+              setForm(true);
+            }}
+          >
+            Düzenle
+          </Button>
+          {detail.id && (
+            <RemoveAction
+              label="Gideri sil"
+              message="Gider ve varsa ona bağlı kasa hareketi silinecek."
+              remove={() => deleteExpense(detail.id!)}
+              onRemoved={() => {
+                setSelected(undefined);
+                setSaved(false);
+              }}
+            />
+          )}
         </Panel>
       )}
       {form && (
         <ExpenseForm
+          expense={editing}
           onClose={() => setForm(false)}
           onSaved={() => {
             setForm(false);
+            setEditing(undefined);
             setAnalysis(false);
             setSearch('');
             setCategory('');

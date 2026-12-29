@@ -17,12 +17,14 @@ export function ListHeading({
   analysis,
   onAnalysis,
   onAdd,
+  addLabel = 'Gider ekle',
 }: {
   title: string;
   subtitle: string;
   analysis: boolean;
-  onAnalysis: () => void;
+  onAnalysis?: () => void;
   onAdd?: () => void;
+  addLabel?: string;
 }) {
   return (
     <View style={local.line}>
@@ -32,20 +34,22 @@ export function ListHeading({
         </Text>
         <Text style={styles.muted}>{subtitle}</Text>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={analysis ? 'Listeye dön' : 'Analizi aç'}
-        onPress={onAnalysis}
-        style={[local.control, local.icon, local.circle]}
-      >
-        <Feather
-          name={analysis ? 'list' : 'pie-chart'}
-          size={20}
-          color={analysis ? color.ink : color.teal}
-        />
-      </Pressable>
+      {onAnalysis && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={analysis ? 'Listeye dön' : 'Analizi aç'}
+          onPress={onAnalysis}
+          style={[local.control, local.icon, local.circle]}
+        >
+          <Feather
+            name={analysis ? 'list' : 'pie-chart'}
+            size={20}
+            color={analysis ? color.ink : color.teal}
+          />
+        </Pressable>
+      )}
       {onAdd && (
-        <Button icon="plus" label="Gider ekle" onPress={onAdd}>
+        <Button icon="plus" label={addLabel} onPress={onAdd}>
           Ekle
         </Button>
       )}
@@ -71,7 +75,7 @@ export function ListToolbar({
   options: Option[];
   value: string;
   onSelect: (value: string) => void;
-  onFilters: () => void;
+  onFilters?: () => void;
   filterCount?: number;
 }) {
   const [open, setOpen] = useState(false);
@@ -91,19 +95,21 @@ export function ListToolbar({
           style={local.input}
         />
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={selectionLabel + ' · ' + selected}
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(true)}
-        style={[local.control, local.select]}
-      >
-        <Text style={[styles.label, local.selectLabel]} numberOfLines={1}>
-          {selected}
-        </Text>
-        <Feather name="chevron-down" size={15} color={color.muted} />
-      </Pressable>
-      <FilterIcon count={filterCount} onPress={onFilters} />
+      {options.length > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={selectionLabel + ' · ' + selected}
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen(true)}
+          style={[local.control, local.select]}
+        >
+          <Text style={[styles.label, local.selectLabel]} numberOfLines={1}>
+            {selected}
+          </Text>
+          <Feather name="chevron-down" size={15} color={color.muted} />
+        </Pressable>
+      )}
+      {onFilters && <FilterIcon count={filterCount} onPress={onFilters} />}
       {open && (
         <Panel title={selectionLabel} onClose={() => setOpen(false)}>
           <OptionList
@@ -219,7 +225,7 @@ export function CompactList<T>({
   rowKey: (row: T, index: number) => string;
   renderRow: (row: T) => ReactNode;
   header: ReactNode;
-  empty: string;
+  empty?: string;
 }) {
   return (
     <FlatList
@@ -230,7 +236,7 @@ export function CompactList<T>({
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       ListHeaderComponent={<View style={local.header}>{header}</View>}
-      ListEmptyComponent={<Notice>{empty}</Notice>}
+      ListEmptyComponent={empty ? <Notice>{empty}</Notice> : undefined}
       renderItem={({ item, index }) => (
         <View
           style={[

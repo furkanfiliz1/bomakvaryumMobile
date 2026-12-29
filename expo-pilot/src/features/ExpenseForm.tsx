@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, ScrollView, Text, TextInput, View } from 'react-native';
+import type { Expense } from '../../../src/v2/types/expense';
 import { calendarDay } from '../../../src/v2/utils/reportPeriod';
 import { validDay } from '../../../src/v2/utils/breeding';
 import { OptionList, Panel } from '../components/choice';
@@ -23,11 +24,14 @@ const labels = {
 export function ExpenseForm({
   onClose,
   onSaved,
+  expense,
 }: {
+  expense?: Expense;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { expenseOptions, newExpenseId, saveExpense, session } = usePilot();
+  const { expenseOptions, newExpenseId, saveExpense, updateExpense, session } =
+    usePilot();
   const operationId = useRef<string | undefined>(undefined);
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -37,14 +41,22 @@ export function ExpenseForm({
   const [optionError, setOptionError] = useState(false);
   const [field, setField] = useState<keyof typeof labels>();
   const [values, setValues] = useState({
-    category: '',
-    operator: '',
-    payment: '',
-    customer: '',
+    category: expense?.category || '',
+    operator: expense?.userId || '',
+    payment: expense?.paymentType || '',
+    customer: expense?.relatedPartyId || '',
   });
-  const [date, setDate] = useState(calendarDay(new Date()));
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
+  const [date, setDate] = useState(calendarDay(expense?.date || new Date()));
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : '');
+  const [note, setNote] = useState(expense?.description || '');
+  const legacy = (
+    items: ExpenseOptions['categories'],
+    id?: string,
+    name?: string,
+  ) =>
+    id && !items.some((entry) => entry.id === id)
+      ? [...items, { id, name: name || id }]
+      : items;
 
   useEffect(() => {
     let mounted = true;
@@ -71,10 +83,17 @@ export function ExpenseForm({
   }, [expenseOptions, attempt, session?.user.uid]);
 
   const lists = {
-    category: options?.categories || [],
-    operator: options?.operators || [],
-    payment: [optional, ...payments],
-    customer: [{ id: '', name: 'İlişkisiz' }, ...(options?.customers || [])],
+    category: legacy(options?.categories || [], expense?.category),
+    operator: legacy(
+      options?.operators || [],
+      expense?.userId,
+      expense?.userName,
+    ),
+    payment: legacy([optional, ...payments], expense?.paymentType),
+    customer: legacy(
+      [{ id: '', name: 'İlişkisiz' }, ...(options?.customers || [])],
+      expense?.relatedPartyId,
+    ),
   };
   async function save() {
     if (submitting.current) return;
@@ -104,8 +123,7 @@ export function ExpenseForm({
     submitting.current = true;
     setBusy(true);
     try {
-      operationId.current ??= newExpenseId();
-      await saveExpense(operationId.current, {
+      const input = {
         date: new Date(date.trim() + 'T12:00:00+03:00'),
         amount: total,
         category: category.id,
@@ -114,7 +132,12 @@ export function ExpenseForm({
         paymentType: values.payment,
         relatedPartyId: values.customer,
         description: note.trim(),
-      });
+      };
+      if (expense?.id) await updateExpense(expense.id, input);
+      else {
+        operationId.current ??= newExpenseId();
+        await saveExpense(operationId.current, input);
+      }
       Keyboard.dismiss();
       onSaved();
     } catch (issue) {
@@ -127,7 +150,7 @@ export function ExpenseForm({
 
   return (
     <Panel
-      title={field ? labels[field] : 'Gider ekle'}
+      title={field ? labels[field] : expense ? 'Gider düzenle' : 'Gider ekle'}
       onClose={() => {
         if (submitting.current) return;
         Keyboard.dismiss();

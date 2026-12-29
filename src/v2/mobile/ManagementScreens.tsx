@@ -1,7 +1,8 @@
+import { confirmAction } from './confirm';
 import { FryForm } from './BusinessScreens';
 import { locationName } from '../utils/partitions';
 import React, { useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Dialog, Field, Choice, Page, ui } from './ui';
 import { expenseCategoryService } from '../services/expenseCategoryService';
@@ -61,7 +62,7 @@ export function ExpenseCategoriesScreen() {
     </Page>
   );
 }
-function CategoryForm({
+export function CategoryForm({
   item,
   onClose,
 }: {
@@ -124,7 +125,7 @@ function CategoryForm({
           alt
           disabled={busy}
           onPress={() =>
-            Alert.alert('Kategori sil', 'Kullanılan kategoriler silinemez.', [
+            confirmAction('Kategori sil', 'Kullanılan kategoriler silinemez.', [
               { text: 'Vazgeç' },
               { text: 'Sil', style: 'destructive', onPress: () => save(true) },
             ])

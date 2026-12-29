@@ -5,9 +5,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { getApps, initializeApp } from 'firebase/app';
 import {
-  getAuth,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
@@ -28,6 +26,7 @@ import type { BreedingPair, FryBatch } from '../../../src/v2/types/breeding';
 import type { dashboardFinance } from '../../../src/v2/utils/mobileDashboard';
 import type { SpawnInput } from './spawnOptions';
 import { startTestSpawn } from './testSpawn';
+import { app, auth } from './firebase';
 import { createExpenseStore } from '../../../src/v2/services/expenseStore';
 import type { ExpenseFormData } from '../../../src/v2/types/expense';
 import type { Option } from '../components/choice';
@@ -61,27 +60,12 @@ type PilotSession = {
   expenseOptions: () => Promise<ExpenseOptions>;
   newExpenseId: () => string;
   saveExpense: (id: string, input: ExpenseInput) => Promise<void>;
+  updateExpense: (id: string, input: ExpenseInput) => Promise<void>;
+  deleteExpense: (id: string) => Promise<void>;
   newSpawnId: () => string;
   saveSpawn: (id: string, input: SpawnInput) => Promise<void>;
 };
 const Context = createContext<PilotSession | null>(null);
-const apiKey = process.env.EXPO_PUBLIC_BOM_TEST_API_KEY;
-const appId = process.env.EXPO_PUBLIC_BOM_TEST_APP_ID;
-const app =
-  apiKey && appId
-    ? (getApps().find((item) => item.name === 'bom-expo-test') ??
-      initializeApp(
-        {
-          apiKey,
-          appId,
-          projectId: 'bomakvaryum-test',
-          authDomain: 'bomakvaryum-test.firebaseapp.com',
-        },
-        'bom-expo-test',
-      ))
-    : null;
-const auth = app ? getAuth(app) : null;
-
 function signedInTestDb() {
   if (
     !app ||
@@ -274,6 +258,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             undefined,
             id,
           );
+          setRevision((value) => value + 1);
+        },
+        async updateExpense(id, input) {
+          await createExpenseStore(signedInTestDb()).updateExpense(id, input);
+          setRevision((value) => value + 1);
+        },
+        async deleteExpense(id) {
+          await createExpenseStore(signedInTestDb()).deleteExpense(id);
           setRevision((value) => value + 1);
         },
         refresh: () => setRevision((value) => value + 1),

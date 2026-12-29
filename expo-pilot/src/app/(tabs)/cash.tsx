@@ -1,3 +1,8 @@
+import { DataProvider } from '../../../../src/v2/mobile/data';
+import { CashForm } from '../../../../src/v2/mobile/FinanceForms';
+import { cashService } from '../../../../src/v2/services/cashService';
+import type { CashTransaction } from '../../../../src/v2/types/cash';
+import { RemoveAction } from '../../components/RemoveAction';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
@@ -48,6 +53,7 @@ export default function Cash() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [analysis, setAnalysis] = useState(false);
   const [selected, setSelected] = useState<string>();
+  const [editing, setEditing] = useState<CashTransaction | null>();
   if (dataError)
     return (
       <Page>
@@ -106,6 +112,8 @@ export default function Cash() {
       subtitle={number(matches.length) + ' hareket'}
       analysis={analysis}
       onAnalysis={() => setAnalysis(!analysis)}
+      onAdd={() => setEditing(null)}
+      addLabel="Kasa hareketi ekle"
     />
   );
   const balanceCard = (
@@ -227,7 +235,40 @@ export default function Cash() {
                   : 'Manuel hareket'}
             </Text>
           </Card>
+          {detail.id && !detail.expenseId && !detail.paymentId && (
+            <>
+              <Button
+                outline
+                onPress={() => {
+                  setEditing(detail);
+                  setSelected(undefined);
+                }}
+              >
+                Düzenle
+              </Button>
+              <RemoveAction
+                label="Kasa hareketini sil"
+                message="Manuel hareket kasadan silinecek."
+                remove={() => cashService.deleteTransaction(detail.id!)}
+                onRemoved={() => {
+                  setSelected(undefined);
+                  refresh();
+                }}
+              />
+            </>
+          )}
         </Panel>
+      )}
+      {editing !== undefined && (
+        <DataProvider>
+          <CashForm
+            movement={editing || undefined}
+            onClose={() => {
+              setEditing(undefined);
+              refresh();
+            }}
+          />
+        </DataProvider>
       )}
     </>
   );

@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Panel } from '../../components/choice';
@@ -44,6 +45,7 @@ const filters = [
 ] as const;
 
 export default function Tanks() {
+  const router = useRouter();
   const { data, dataError, refresh } = usePilot();
   const [mode, setMode] = useState<'list' | 'analysis'>('list');
   const [search, setSearch] = useState('');
@@ -268,6 +270,24 @@ export default function Tanks() {
           <Text style={styles.label}>
             {selected.isActive ? selected.usage : 'Kapalı'}
           </Text>
+          {selected.isActive && selected.slot && !selected.physicalSections && (
+            <Button
+              outline
+              onPress={() => {
+                setSelected(undefined);
+                router.navigate({
+                  pathname: '/records',
+                  params: {
+                    screen: 'stock-operations',
+                    tank: selected.tankId,
+                    section: selected.slot!,
+                  },
+                });
+              }}
+            >
+              Stok ekle
+            </Button>
+          )}
           <ScrollView style={{ maxHeight: 270, flexGrow: 0 }}>
             {selectedStocks.map((stock, i) => (
               <View key={stock.id || i} style={local.detail}>

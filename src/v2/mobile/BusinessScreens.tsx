@@ -1,8 +1,9 @@
+import { confirmAction } from './confirm';
 import { Intake, FryHistory } from './FryExtras';
 import { cartStockAvailable, makeCartLine } from '../utils/saleCart';
 import { resolveSection, portion } from '../utils/partitions';
 import React, { useRef, useState } from 'react';
-import { Alert, Text, View, TouchableOpacity, TextInput } from 'react-native';
+import { Text, View, TouchableOpacity, TextInput } from 'react-native';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, Page, ui, money } from './ui';
 import { calendarDay, displayDate, inPeriod } from '../utils/reportPeriod';
@@ -487,6 +488,7 @@ export function SpawnForm({
   const d = useDataV2();
   const [fish, setFish] = useState(pair.maleFishId);
   const [target, setTarget] = useState('');
+  const [eggSite, setEggSite] = useState<'tile' | 'aquarium'>('tile');
   const [date, setDate] = useState(calendarDay(new Date()));
   const [qty, setQty] = useState('');
   const [kind, setKind] = useState<CountKind>('unknown');
@@ -506,14 +508,13 @@ export function SpawnForm({
     setBusy(true);
     setError('');
     try {
-      if (!target) throw Error('Yavru hedefi seçin.');
+      if (eggSite === 'tile' && !target) throw Error('Yavru hedefi seçin.');
       await breedingService.startBatch(op.current, {
         pairId: pair.id,
         fishTypeId: fish,
         eggCollectedOn: date,
-        ...(target === 'source-aquarium'
-          ? { tankId: null, eggSite: 'aquarium' as const }
-          : destination(target)),
+        eggSite,
+        ...(eggSite === 'aquarium' ? { tankId: null } : destination(target)),
         quantity: kind === 'unknown' ? null : parseNumber(qty, true),
         countKind: kind,
         notes: '',
@@ -545,38 +546,25 @@ export function SpawnForm({
           .map((f) => ({ id: f.id!, name: f.name }))}
         onChange={setFish}
       />
-      <View style={ui.row}>
-        {options
-          .filter((o) => o.name.includes('Yavru tankı'))
-          .slice(0, 4)
-          .map((o) => (
-            <Btn
-              key={o.id}
-              label={
-                o.name.split(' · ')[0] +
-                (o.name.includes('Boş') ? ' · Boş' : ' · Dolu')
-              }
-              alt={o.id !== target}
-              onPress={() => setTarget(o.id)}
-            />
-          ))}
-      </View>
       <Choice
-        label="Yumurta yeri / hedef tank"
-        value={target}
-        options={
-          pair.tankId
-            ? [
-                {
-                  id: 'source-aquarium',
-                  name: 'Akvaryuma yumurtladı · kendi tankında',
-                },
-                ...options,
-              ]
-            : options
-        }
-        onChange={setTarget}
+        label="Yumurta nerede?"
+        value={eggSite}
+        options={[
+          { id: 'tile', name: 'Fayans' },
+          ...(pair.tankId
+            ? [{ id: 'aquarium', name: 'Akvaryum · kendi tankında' }]
+            : []),
+        ]}
+        onChange={(id) => setEggSite(id === 'aquarium' ? 'aquarium' : 'tile')}
       />
+      {eggSite === 'tile' && (
+        <Choice
+          label="Yavru tankı"
+          value={target}
+          options={options}
+          onChange={setTarget}
+        />
+      )}
       <Field
         label="Yumurta tarihi (YYYY-AA-GG)"
         value={date}
@@ -604,7 +592,7 @@ export function SpawnForm({
     </Dialog>
   );
 }
-function PairForm({ onClose }: { onClose: () => void }) {
+export function PairForm({ onClose }: { onClose: () => void }) {
   const d = useDataV2();
   const [code, setCode] = useState('');
   const [male, setMale] = useState('');
@@ -995,7 +983,7 @@ export function FryForm({
         label="Kaydet"
         onPress={() =>
           check && outcome === 'failed'
-            ? Alert.alert(
+            ? confirmAction(
                 'Çıkmadı olarak kaydet?',
                 'Yalnız seçilen parti kapanacak.',
                 [
@@ -1004,7 +992,7 @@ export function FryForm({
                 ],
               )
             : action === 'merge' || action === 'close'
-              ? Alert.alert(
+              ? confirmAction(
                   action === 'merge'
                     ? 'Partiler birleştirilsin mi?'
                     : 'Parti kapatılsın mı?',
@@ -1139,7 +1127,7 @@ export function FinanceScreen({
                   label="Tahsilatı iptal et"
                   alt
                   onPress={() =>
-                    Alert.alert(
+                    confirmAction(
                       'Tahsilatı iptal et',
                       'Bağlı ödeme geri alınır.',
                       [
@@ -1204,7 +1192,7 @@ export function FinanceScreen({
                       label="Sil"
                       alt
                       onPress={() =>
-                        Alert.alert(
+                        confirmAction(
                           'Gideri sil',
                           'Bağlı kasa hareketi de silinir.',
                           [
@@ -1246,7 +1234,7 @@ export function FinanceScreen({
     </Page>
   );
 }
-function PaymentForm({
+export function PaymentForm({
   sale,
   remaining,
   onClose,
@@ -1310,7 +1298,13 @@ function PaymentForm({
   );
 }
 
-function SaleEdit({ sale, onClose }: { sale: Sale; onClose: () => void }) {
+export function SaleEdit({
+  sale,
+  onClose,
+}: {
+  sale: Sale;
+  onClose: () => void;
+}) {
   const d = useDataV2();
   const [customer, setCustomer] = useState(sale.customerId);
   const [date, setDate] = useState(calendarDay(sale.date));
@@ -1487,7 +1481,7 @@ function SaleEdit({ sale, onClose }: { sale: Sale; onClose: () => void }) {
         alt
         disabled={busy}
         onPress={() =>
-          Alert.alert(
+          confirmAction(
             'Satışı iptal et',
             'Satışın stok hareketi geri alınır. Ödemeli belgeler iptal edilemez.',
             [
@@ -1504,7 +1498,7 @@ function SaleEdit({ sale, onClose }: { sale: Sale; onClose: () => void }) {
     </Dialog>
   );
 }
-function PairManage({
+export function PairManage({
   pair,
   onClose,
 }: {
@@ -1744,7 +1738,7 @@ function PairManage({
             disabled={busy || !d.ready}
             onPress={() =>
               action === 'end'
-                ? Alert.alert(
+                ? confirmAction(
                     'Eşleşme kapanacak',
                     'Geçmiş korunur. Devam edilsin mi?',
                     [{ text: 'Vazgeç' }, { text: 'Devam', onPress: save }],

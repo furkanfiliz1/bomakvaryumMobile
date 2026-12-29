@@ -1,25 +1,29 @@
 import { useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
-import { Tabs, useRouter } from 'expo-router';
+import { Tabs, useRouter, type Href } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { color, type IconName } from '../../components/ui';
 import { OptionList, Panel } from '../../components/choice';
 import { usePilot } from '../../features/session';
+import { businessLinks, businessRoute } from '../../features/menu';
 
 function Header() {
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
   const { session } = usePilot();
-  const links = [
-    { id: '/', name: 'Genel bakış' },
-    { id: '/placement', name: 'Yerleşim' },
-    { id: '/tanks', name: 'Tanklar' },
-    { id: '/stock', name: 'Stok' },
-    { id: '/cash', name: 'Kasa' },
-    { id: '/expenses', name: 'Giderler' },
-    { id: '/more', name: 'Diğer' },
-  ] as const;
+  const links: { id: string; name: string; route: Href }[] = [
+    { id: '/', name: 'Genel bakış', route: '/' },
+    { id: '/placement', name: 'Yerleşim', route: '/placement' },
+    { id: '/tanks', name: 'Tanklar', route: '/tanks' },
+    { id: '/stock', name: 'Stok', route: '/stock' },
+    { id: '/cash', name: 'Kasa', route: '/cash' },
+    { id: '/expenses', name: 'Giderler', route: '/expenses' },
+    ...businessLinks.map((item) => ({
+      ...item,
+      route: businessRoute(item.id),
+    })),
+  ];
   const initials = session
     ? (session.user.displayName?.trim() || session.user.email || 'Test')
         .slice(0, 2)
@@ -64,7 +68,7 @@ function Header() {
             onChange={(id) => {
               const target = links.find((item) => item.id === id);
               setSearchOpen(false);
-              if (target) router.navigate(target.id);
+              if (target) router.navigate(target.route);
             }}
           />
         </Panel>
@@ -108,6 +112,7 @@ export default function TabLayout() {
         name="tanks"
         options={{ title: 'Tanklar', tabBarIcon: tabIcon('database') }}
       />
+      <Tabs.Screen name="records" options={{ title: 'Kayıtlar', href: null }} />
       <Tabs.Screen name="stock" options={{ title: 'Stok', href: null }} />
       <Tabs.Screen name="cash" options={{ title: 'Kasa', href: null }} />
       <Tabs.Screen

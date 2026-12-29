@@ -12,20 +12,15 @@ import {
   styles,
 } from '../../../components/ui';
 import { usePilot } from '../../../features/session';
+import { businessLinks, businessRoute } from '../../../features/menu';
 
-const items: { name: string; icon: IconName; route?: Href }[] = [
+const items: { name: string; icon: IconName; route: Href }[] = [
   { name: 'Yerleşim', icon: 'map', route: '/placement' },
   { name: 'Tanklar', icon: 'database', route: '/tanks' },
   { name: 'Güncel stok', icon: 'box', route: '/stock' },
-  { name: 'Satışlar', icon: 'shopping-cart' },
-  { name: 'Balık alışları', icon: 'shopping-bag' },
-  { name: 'Tahsilatlar', icon: 'credit-card' },
   { name: 'Kasa', icon: 'credit-card', route: '/cash' },
   { name: 'Giderler', icon: 'trending-down', route: '/expenses' },
-  { name: 'Damızlık çiftler', icon: 'heart' },
-  { name: 'Yavru takibi', icon: 'layers' },
-  { name: 'Müşteriler', icon: 'users' },
-  { name: 'Raporlar', icon: 'bar-chart-2' },
+  ...businessLinks.map((item) => ({ ...item, route: businessRoute(item.id) })),
 ];
 
 export default function More() {
@@ -37,20 +32,14 @@ export default function More() {
       <Text accessibilityRole="header" style={styles.pageTitle}>
         Diğer
       </Text>
-      <Notice>
-        Test oturumu · Soluk kutular sonraki ekranları gösteriyor.
-      </Notice>
       <View style={local.grid}>
         {items.map((item) => (
           <Pressable
             key={item.name}
             accessibilityRole="button"
             accessibilityLabel={item.name}
-            disabled={!item.route}
-            onPress={() => {
-              if (item.route) router.navigate(item.route);
-            }}
-            style={[local.cell, !item.route && { opacity: 0.55 }]}
+            onPress={() => router.navigate(item.route)}
+            style={local.cell}
           >
             <Card style={local.tile}>
               <Feather name={item.icon} size={22} color={color.ink} />

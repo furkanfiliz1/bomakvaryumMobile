@@ -16,6 +16,7 @@ import {
 import { MetricCard } from '../../components/MetricCard';
 import { Choice, OptionList, Panel } from '../../components/choice';
 import { usePilot } from '../../features/session';
+import { businessRoute } from '../../features/menu';
 import { TrendChart } from '../../features/TrendChart';
 import { RecentActivities } from '../../features/RecentActivities';
 import { SpawnForm } from '../../features/SpawnForm';
@@ -165,9 +166,7 @@ export default function Dashboard() {
               detail={finance.salesCount + ' satış'}
               icon="trending-up"
               iconColor={color.teal}
-              onPress={
-                section === 'overview' ? () => setSection('finance') : undefined
-              }
+              onPress={() => router.navigate(businessRoute('sales'))}
             />
             <MetricCard
               label="Tahsilat"
@@ -175,6 +174,7 @@ export default function Dashboard() {
               detail={finance.paymentCount + ' tahsilat'}
               icon="shopping-cart"
               iconColor={color.teal}
+              onPress={() => router.navigate(businessRoute('collections'))}
             />
             <MetricCard
               label="Gider"

@@ -32,6 +32,30 @@ class CashService {
     });
   }
 
+  async updateTransaction(
+    id: string,
+    values: Pick<
+      CashTransaction,
+      'userId' | 'username' | 'amount' | 'type' | 'description'
+    >,
+  ): Promise<void> {
+    if (
+      !values.userId ||
+      !values.description.trim() ||
+      !Number.isFinite(values.amount) ||
+      values.amount <= 0
+    )
+      throw Error('Kullanıcı, pozitif tutar ve açıklama gerekli.');
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, this.collectionName, id);
+      const row = (await tx.get(ref)).data();
+      if (!row) throw Error('Kasa hareketi bulunamadı.');
+      if (row.expenseId || row.paymentId)
+        throw Error('Bağlı kasa hareketini kaynak işlemden düzenleyin.');
+      tx.update(ref, values);
+    });
+  }
+
   async deleteTransaction(id: string): Promise<void> {
     await runTransaction(db, async (tx) => {
       const ref = doc(db, this.collectionName, id);

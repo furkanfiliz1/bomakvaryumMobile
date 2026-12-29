@@ -1,5 +1,6 @@
+import { confirmAction } from './confirm';
 import React, { useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Timestamp } from 'firebase/firestore';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, ui, money, Page } from './ui';
@@ -401,7 +402,7 @@ export function PurchaseForm({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
-function PurchasePayForm({
+export function PurchasePayForm({
   purchase,
   supplierName,
   remaining,
@@ -503,7 +504,7 @@ export function CashScreen() {
                 label="Sil"
                 alt
                 onPress={() =>
-                  Alert.alert(
+                  confirmAction(
                     'Kasa hareketini sil',
                     'Bu manuel hareket kaldırılsın mı?',
                     [
@@ -528,7 +529,7 @@ export function CashScreen() {
   );
 }
 
-function PurchaseEdit({
+export function PurchaseEdit({
   purchase,
   onClose,
 }: {
@@ -638,7 +639,7 @@ function PurchaseEdit({
         alt
         disabled={busy}
         onPress={() =>
-          Alert.alert(
+          confirmAction(
             'Alışı iptal et',
             'Stok hareketi geri alınır. Devam edilsin mi?',
             [
@@ -659,15 +660,27 @@ function PurchaseEdit({
     </Dialog>
   );
 }
-function CashForm({ onClose }: { onClose: () => void }) {
+export function CashForm({
+  onClose,
+  movement,
+}: {
+  onClose: () => void;
+  movement?: import('../types/cash').CashTransaction;
+}) {
   const d = useDataV2();
-  const [operator, setOperator] = useState('');
-  const [type, setType] = useState<'income' | 'expense'>('income');
-  const [amount, setAmount] = useState('');
-  const [description, setDescription] = useState('');
+  const [operator, setOperator] = useState(movement?.userId || '');
+  const [type, setType] = useState<'income' | 'expense'>(
+    movement?.type || 'income',
+  );
+  const [amount, setAmount] = useState(movement ? String(movement.amount) : '');
+  const [description, setDescription] = useState(movement?.description || '');
   const { busy, error, submit } = useSubmit(onClose);
   return (
-    <Dialog title="Kasa hareketi" onClose={onClose} busy={busy}>
+    <Dialog
+      title={movement ? 'Kasa hareketini düzenle' : 'Kasa hareketi ekle'}
+      onClose={onClose}
+      busy={busy}
+    >
       <Choice
         label="Kullanıcı"
         value={operator}
@@ -704,16 +717,16 @@ function CashForm({ onClose }: { onClose: () => void }) {
             const n = parseNumber(amount);
             if (!o || !n || !description.trim())
               throw Error('Kullanıcı, pozitif tutar ve açıklama gerekli.');
-            await cashService.addTransaction(
-              {
-                userId: o.id,
-                username: o.username,
-                type,
-                amount: n,
-                description: description.trim(),
-              },
-              id,
-            );
+            const values = {
+              userId: o.id,
+              username: o.username,
+              type,
+              amount: n,
+              description: description.trim(),
+            };
+            if (movement?.id)
+              await cashService.updateTransaction(movement.id, values);
+            else await cashService.addTransaction(values, id);
           })
         }
       />

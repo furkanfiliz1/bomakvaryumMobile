@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useRouter } from 'expo-router';
 import { ScrollView, Text } from 'react-native';
 import type { TankStock } from '../../../../src/v2/types/tank';
 import { dashboardStock } from '../../../../src/v2/utils/mobileDashboard';
@@ -28,6 +29,7 @@ const countOptions = [
   { id: 'exact', name: 'Net' },
   { id: 'estimated', name: 'Tahmini' },
   { id: 'unknown', name: 'Sayılmadı' },
+  { id: 'zero', name: 'Sıfır stok' },
 ];
 const countKind = (stock: TankStock) =>
   stock.unknown ? 'unknown' : stock.estimated ? 'estimated' : 'exact';
@@ -47,6 +49,7 @@ type StockGroup = {
 };
 
 export default function Stock() {
+  const router = useRouter();
   const { data, dataError, refresh } = usePilot();
   const [search, setSearch] = useState('');
   const [count, setCount] = useState('');
@@ -64,8 +67,10 @@ export default function Stock() {
   if (!data) return <Loading />;
 
   const tanks = new Map(data.tanks.map((tank) => [tank.id, tank.code]));
-  const stocks = data.stocks.filter(
-    (stock) => stock.unknown || stock.quantity > 0,
+  const stocks = data.stocks.filter((stock) =>
+    count === 'zero'
+      ? !stock.unknown && stock.quantity === 0
+      : stock.unknown || stock.quantity > 0,
   );
   const tankCode = (stock: TankStock) =>
     tanks.get(stock.tankId) || stock.tankName || 'Tank';
@@ -80,7 +85,7 @@ export default function Stock() {
       (!filters.tank || tankCode(stock) === filters.tank) &&
       (!filters.grade || stockGrade(stock) === filters.grade) &&
       (!filters.category || stock.categoryName === filters.category) &&
-      (!count || countKind(stock) === count) &&
+      (!count || count === 'zero' || countKind(stock) === count) &&
       [
         stock.fishTypeName,
         tankCode(stock),
@@ -168,7 +173,11 @@ export default function Stock() {
               title={row.name}
               value={number(row.exact) + ' net'}
               tone={
-                row.unknown > 0 || row.estimated > 0 ? 'warning' : 'positive'
+                row.unknown > 0 || row.estimated > 0
+                  ? 'warning'
+                  : row.exact > 0
+                    ? 'positive'
+                    : undefined
               }
               detail={[
                 row.estimated > 0 && '≈ ' + number(row.estimated),
@@ -209,7 +218,9 @@ export default function Stock() {
                   ? number(row.exact)
                   : row.estimated
                     ? '≈ ' + number(row.estimated)
-                    : '—'
+                    : row.unknown
+                      ? '—'
+                      : '0'
               }
               detail={[
                 row.exact > 0 &&
@@ -221,7 +232,11 @@ export default function Stock() {
                 .filter(Boolean)
                 .join(' · ')}
               marker={
-                row.unknown > 0 || row.estimated > 0 ? 'warning' : 'positive'
+                row.unknown > 0 || row.estimated > 0
+                  ? 'warning'
+                  : row.exact > 0
+                    ? 'positive'
+                    : undefined
               }
               onPress={() => setSelected(row.id)}
             />
@@ -294,6 +309,37 @@ export default function Stock() {
                   <Text style={styles.muted}>
                     Güncelleme {displayDate(stock.lastUpdated)}
                   </Text>
+                )}
+                {stock.id && (
+                  <Button
+                    outline
+                    onPress={() => {
+                      setSelected(undefined);
+                      router.navigate({
+                        pathname: '/records',
+                        params: {
+                          screen: 'stock-operations',
+                          stock: stock.id!,
+                        },
+                      });
+                    }}
+                  >
+                    Stok işlemleri
+                  </Button>
+                )}
+                {stock.id && !stock.unknown && stock.quantity > 0 && (
+                  <Button
+                    outline
+                    onPress={() => {
+                      setSelected(undefined);
+                      router.navigate({
+                        pathname: '/records',
+                        params: { screen: 'sales', stock: stock.id! },
+                      });
+                    }}
+                  >
+                    Sat
+                  </Button>
                 )}
               </Card>
             ))}

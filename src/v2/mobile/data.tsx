@@ -14,7 +14,7 @@ import type {
   ProductionTaskState,
 } from '../types/breeding';
 import type { Supplier } from '../types/supplier';
-import type { Fish } from '../types/fish';
+import type { Fish, FishCategory } from '../types/fish';
 import type { Customer } from '../types/customer';
 import type { Sale } from '../types/sale';
 import type { Expense } from '../types/expense';
@@ -78,6 +78,9 @@ function useData() {
   const pairs = useRows<BreedingPair>('breedingPairs');
   const batches = useRows<FryBatch>('fryBatches');
   const fish = useRows<Fish>('fishes');
+  const fishCategories = useRows<
+    FishCategory & { id: string; description?: string }
+  >('fishCategories');
   const customers = useRows<Customer>('customers');
   const sales = useRows<Sale>('sales');
   const expenses = useRows<Expense>('expenses');
@@ -130,6 +133,7 @@ function useData() {
     pairs,
     batches,
     fish,
+    fishCategories,
     customers,
     sales,
     expenses,
