@@ -1,6 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { Choice } from '../../components/choice';
 import {
   Button,
@@ -15,6 +21,8 @@ import {
 import { usePilot } from '../../features/session';
 import { FloorOverview, RackFront } from '../../features/PlacementViews';
 import { PlanCanvas } from '../../features/PlanCanvas';
+import { PlacementViewer } from '../../features/PlacementViewer';
+import type { ViewerEvent } from '../../features/placementViewerContract';
 import {
   partitions,
   resolveSection,
@@ -24,7 +32,7 @@ const views = [
   { value: 'floor', label: 'Kat planı' },
   { value: '2D', label: '2D oda' },
   { value: 'front', label: 'Önden' },
-  { value: '3D', label: '3D önizleme' },
+  { value: '3D', label: '3D' },
 ] as const;
 
 export default function PlacementScreen() {
@@ -32,6 +40,8 @@ export default function PlacementScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tank?: string; section?: string }>();
   const opened = useRef('');
+  const { height } = useWindowDimensions();
+  const [viewerUnavailable, setViewerUnavailable] = useState(false);
   const [floorId, setFloor] = useState('');
   const [roomId, setRoom] = useState('');
   const [rackId, setRack] = useState('');
@@ -132,13 +142,34 @@ export default function PlacementScreen() {
     setTank(tanks.find((item) => item.rackId === id)?.id || '');
     setPart('');
   }
-  function openTank(id: string) {
-    const next = tanks.find((item) => item.id === id);
-    if (!next) return;
-    setRack(next.rackId);
+  function openTank(id: string, section?: string) {
+    const next = plan?.tanks.find((item) => item.id === id);
+    const nextRack = plan?.racks.find((item) => item.id === next?.rackId);
+    const nextRoom = plan?.rooms.find((item) => item.id === nextRack?.roomId);
+    if (!next || !nextRack || nextRoom?.kind !== 'room') return;
+    setFloor(nextRoom.floorId);
+    setRoom(nextRoom.id);
+    setRack(nextRack.id);
     setTank(next.id);
-    setPart('');
+    setPart(section || '');
   }
+  function viewerEvent(event: ViewerEvent) {
+    if (event.kind === 'tank') openTank(event.id, event.section);
+    if (event.kind === 'room') {
+      const nextRoom = plan?.rooms.find(
+        (item) => item.id === event.id && item.kind === 'room',
+      );
+      if (!nextRoom) return;
+      setFloor(nextRoom.floorId);
+      openRoom(nextRoom.id);
+    }
+  }
+  const richMode = mode === 'front' || mode === '3D' ? mode : undefined;
+  const showViewer =
+    richMode &&
+    room &&
+    (richMode !== 'front' || frontRack) &&
+    !viewerUnavailable;
   return (
     <View style={styles.page}>
       <View style={local.content}>
@@ -171,7 +202,40 @@ export default function PlacementScreen() {
           onChange={setMode}
           label="Yerleşim görünümü"
         />
-        {mode === 'floor' && floor ? (
+        {mode === 'front' && (
+          <View style={local.row}>
+            <Choice
+              label="Önden görülecek set"
+              options={racks}
+              value={frontRack?.id}
+              onChange={openRack}
+            />
+          </View>
+        )}
+        {viewerUnavailable && richMode && (
+          <Notice warning>Sahne yüklenemedi. Basit görünüm açık.</Notice>
+        )}
+        {showViewer ? (
+          <PlacementViewer
+            key={richMode}
+            height={Math.round(Math.min(580, Math.max(240, height * 0.43)))}
+            snapshot={{
+              mode: richMode,
+              plan,
+              grouping: data.published?.tankGrouping,
+              tanks: data.tanks,
+              stocks: data.stocks,
+              pairs: data.pairs,
+              batches: data.batches,
+              roomId: room.id,
+              rackId: (richMode === 'front' ? frontRack : rack)?.id,
+              tankId: tank?.id,
+              sectionId: part?.id,
+            }}
+            onEvent={viewerEvent}
+            onUnavailable={() => setViewerUnavailable(true)}
+          />
+        ) : mode === 'floor' && floor ? (
           <FloorOverview
             floor={floor}
             areas={areas}
@@ -179,36 +243,26 @@ export default function PlacementScreen() {
             onRoom={openRoom}
           />
         ) : mode === 'front' ? (
-          <>
-            <View style={local.row}>
-              <Choice
-                label="Önden görülecek set"
-                options={racks}
-                value={frontRack?.id}
-                onChange={openRack}
-              />
-            </View>
-            <RackFront
-              rack={frontRack}
-              tanks={tanks.filter((item) => item.rackId === frontRack?.id)}
-              selected={tank?.id}
-              onTank={openTank}
-              status={(id) => {
-                const stock = data.stocks.filter((item) => item.tankId === id);
-                if (
-                  stock.some((item) => item.unknown) ||
-                  data.batches.some(
-                    (item) => item.tankId === id && item.stage === 'eggs',
-                  )
+          <RackFront
+            rack={frontRack}
+            tanks={tanks.filter((item) => item.rackId === frontRack?.id)}
+            selected={tank?.id}
+            onTank={openTank}
+            status={(id) => {
+              const stock = data.stocks.filter((item) => item.tankId === id);
+              if (
+                stock.some((item) => item.unknown) ||
+                data.batches.some(
+                  (item) => item.tankId === id && item.stage === 'eggs',
                 )
-                  return 'warning';
-                return stock.some((item) => item.quantity > 0) ||
-                  data.pairs.some((item) => item.isActive && item.tankId === id)
-                  ? 'active'
-                  : 'empty';
-              }}
-            />
-          </>
+              )
+                return 'warning';
+              return stock.some((item) => item.quantity > 0) ||
+                data.pairs.some((item) => item.isActive && item.tankId === id)
+                ? 'active'
+                : 'empty';
+            }}
+          />
         ) : room && mode !== 'floor' ? (
           <PlanCanvas
             key={room.id}
