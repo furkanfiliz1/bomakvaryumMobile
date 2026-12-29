@@ -25,6 +25,7 @@ import {
   Notice,
   Page,
   money,
+  amountTone,
   number,
   styles,
 } from '../../components/ui';
@@ -150,6 +151,7 @@ export default function Expenses() {
               title={row.name}
               subtitle={number(row.count) + ' gider'}
               value={money(row.total)}
+              tone={amountTone(-row.total)}
               onPress={() => {
                 setCategory(row.id);
                 setAnalysis(false);
@@ -186,6 +188,7 @@ export default function Expenses() {
                 .filter(Boolean)
                 .join(' · ')}
               value={money(Number(row.amount || 0))}
+              tone={amountTone(-Number(row.amount || 0))}
               detail={
                 row.paymentType ? paymentLabel(row.paymentType) : undefined
               }

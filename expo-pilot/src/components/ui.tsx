@@ -24,6 +24,18 @@ export const color = {
   amberBg: '#fff4da',
   error: '#9a362d',
 };
+export const valueColors = {
+  positive: color.teal,
+  negative: color.error,
+  warning: color.amber,
+  neutral: color.ink,
+};
+export function amountTone(amount: number): keyof typeof valueColors {
+  if (amount > 0) return 'positive';
+  if (amount < 0) return 'negative';
+  return 'neutral';
+}
+
 export type IconName = ComponentProps<typeof Feather>['name'];
 export const money = (value: number) =>
   new Intl.NumberFormat('tr-TR', {

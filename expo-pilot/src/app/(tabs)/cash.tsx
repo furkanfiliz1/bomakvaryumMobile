@@ -21,6 +21,7 @@ import {
   Notice,
   Page,
   money,
+  amountTone,
   number,
   styles,
 } from '../../components/ui';
@@ -141,7 +142,7 @@ export default function Cash() {
             <CompactRow
               title={row.name}
               value={money(row.amount)}
-              tone={row.amount > 0 ? 'positive' : 'neutral'}
+              tone={amountTone(row.amount)}
             />
           )}
         />
@@ -180,7 +181,7 @@ export default function Cash() {
                 (row.type === 'income' ? '+' : '−') +
                 money(Math.abs(signedAmount(row)))
               }
-              tone={row.type === 'income' ? 'positive' : 'neutral'}
+              tone={amountTone(signedAmount(row))}
               onPress={() => setSelected(row.id)}
             />
           )}

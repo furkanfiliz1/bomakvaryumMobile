@@ -167,6 +167,9 @@ export default function Stock() {
             <CompactRow
               title={row.name}
               value={number(row.exact) + ' net'}
+              tone={
+                row.unknown > 0 || row.estimated > 0 ? 'warning' : 'positive'
+              }
               detail={[
                 row.estimated > 0 && '≈ ' + number(row.estimated),
                 row.unknown > 0 && 'Sayım gerekli',
@@ -217,7 +220,9 @@ export default function Stock() {
               ]
                 .filter(Boolean)
                 .join(' · ')}
-              marker={row.unknown > 0 ? 'needs-count' : 'counted'}
+              marker={
+                row.unknown > 0 || row.estimated > 0 ? 'warning' : 'positive'
+              }
               onPress={() => setSelected(row.id)}
             />
           )}

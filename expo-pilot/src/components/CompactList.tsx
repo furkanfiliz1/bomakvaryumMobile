@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { OptionList, Panel, type Option } from './choice';
-import { Button, color, Notice, styles } from './ui';
+import { Button, color, Notice, styles, valueColors } from './ui';
 
 export function ListHeading({
   title,
@@ -148,15 +148,15 @@ export function CompactRow({
   value,
   detail,
   marker,
-  tone,
+  tone = 'neutral',
   onPress,
 }: {
   title: string;
   subtitle?: string;
   value: string;
   detail?: string;
-  marker?: 'counted' | 'needs-count';
-  tone?: 'positive' | 'warning' | 'neutral';
+  marker?: 'positive' | 'warning';
+  tone?: keyof typeof valueColors;
   onPress?: () => void;
 }) {
   const content = (
@@ -177,17 +177,11 @@ export function CompactRow({
             <View
               style={[
                 local.statusDot,
-                marker === 'needs-count' && local.pendingDot,
+                { backgroundColor: valueColors[marker] },
               ]}
             />
           )}
-          <Text
-            style={[
-              local.value,
-              tone === 'positive' && local.positive,
-              tone === 'warning' && local.warning,
-            ]}
-          >
+          <Text style={[local.value, { color: valueColors[marker ?? tone] }]}>
             {value}
           </Text>
         </View>
@@ -329,9 +323,7 @@ const local = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 3,
-    backgroundColor: color.teal,
   },
-  pendingDot: { backgroundColor: color.amber },
   rowDetail: {
     color: color.muted,
     fontSize: 11,
@@ -346,6 +338,4 @@ const local = StyleSheet.create({
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
-  positive: { color: color.teal },
-  warning: { color: color.amber },
 });

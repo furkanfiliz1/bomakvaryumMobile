@@ -1,6 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
 import { StyleSheet, Text, View } from 'react-native';
-import { color, money, styles, type IconName } from './ui';
+import {
+  amountTone,
+  color,
+  money,
+  styles,
+  valueColors,
+  type IconName,
+} from './ui';
 
 export type ActivityRowProps = {
   type: string;
@@ -9,11 +16,14 @@ export type ActivityRowProps = {
   dateLabel: string;
 };
 
-const marks: Record<string, { icon: IconName; ink: string }> = {
-  Satış: { icon: 'trending-up', ink: color.teal },
-  Tahsilat: { icon: 'credit-card', ink: color.teal },
-  Gider: { icon: 'trending-down', ink: color.error },
-  Alış: { icon: 'shopping-bag', ink: color.error },
+const marks: Record<
+  string,
+  { icon: IconName; ink: string; direction: 1 | -1 }
+> = {
+  Satış: { icon: 'trending-up', ink: color.teal, direction: 1 },
+  Tahsilat: { icon: 'credit-card', ink: color.teal, direction: 1 },
+  Gider: { icon: 'trending-down', ink: color.error, direction: -1 },
+  Alış: { icon: 'shopping-bag', ink: color.error, direction: -1 },
 };
 
 export function ActivityRow({
@@ -24,6 +34,7 @@ export function ActivityRow({
 }: ActivityRowProps) {
   const title = label ? type + ' · ' + label : type;
   const mark = marks[type];
+  const tone = mark ? amountTone(mark.direction * amount) : 'neutral';
   return (
     <View
       style={local.row}
@@ -37,7 +48,9 @@ export function ActivityRow({
         </Text>
         <Text style={styles.muted}>{dateLabel}</Text>
       </View>
-      <Text style={local.amount}>{money(amount)}</Text>
+      <Text style={[local.amount, { color: valueColors[tone] }]}>
+        {money(amount)}
+      </Text>
     </View>
   );
 }
