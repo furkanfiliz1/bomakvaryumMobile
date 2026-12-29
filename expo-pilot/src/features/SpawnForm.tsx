@@ -37,7 +37,7 @@ export function SpawnForm({
   const [target, setTarget] = useState('');
   const [date, setDate] = useState(calendarDay(new Date()));
   const [quantity, setQuantity] = useState('');
-  const [eggSite, setSite] = useState<'aquarium' | 'tile'>('aquarium');
+  const [eggSite, setSite] = useState<'aquarium' | 'tile'>('tile');
   const [precision, setPrecision] = useState<'exact' | 'estimated'>('exact');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
