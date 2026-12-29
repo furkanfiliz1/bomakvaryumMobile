@@ -32,7 +32,9 @@ export default function Login() {
     try {
       await login(email.trim(), password);
     } catch {
-      setError('Giriş yapılamadı. Test hesabını ve bağlantıyı kontrol et.');
+      setError(
+        'Giriş yapılamadı. Web testindeki e-posta ve parolayı kontrol et.',
+      );
     } finally {
       setBusy(false);
     }

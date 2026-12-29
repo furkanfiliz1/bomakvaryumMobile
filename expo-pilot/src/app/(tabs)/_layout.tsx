@@ -1,27 +1,86 @@
+import { useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
 import { Tabs, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Logo, color, type IconName } from '../../components/ui';
+import { OptionList, Panel } from '../../components/choice';
+import { usePilot } from '../../features/session';
 
 function Header({ title }: { title: string }) {
   const router = useRouter();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const { session } = usePilot();
+  const links = [
+    { id: '/', name: 'Genel bakış' },
+    { id: '/placement', name: 'Yerleşim' },
+    { id: '/stock', name: 'Stok' },
+    { id: '/more', name: 'Diğer' },
+  ] as const;
+  const initials =
+    session?.kind === 'test'
+      ? (session.user.displayName?.trim() || session.user.email || 'Test')
+          .slice(0, 2)
+          .toLocaleUpperCase('tr')
+      : 'BA';
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={local.safe}>
       <View style={local.header}>
-        <Logo />
-        <Text accessibilityRole="header" numberOfLines={1} style={local.title}>
-          {title}
-        </Text>
+        {title === 'Genel bakış' ? (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Menüyü aç"
+              onPress={() => router.navigate('/more')}
+              style={local.profile}
+            >
+              <Feather name="menu" size={20} color={color.muted} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setSearchOpen(true)}
+              style={local.search}
+            >
+              <Feather name="search" size={16} color={color.muted} />
+              <Text style={local.searchText}>Menüde ara</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Logo />
+            <Text
+              accessibilityRole="header"
+              numberOfLines={1}
+              style={local.title}
+            >
+              {title}
+            </Text>
+          </>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Diğer menüsünü aç"
           onPress={() => router.navigate('/more')}
           style={local.profile}
         >
-          <Feather name="user" size={17} color={color.teal} />
+          <View style={local.avatar}>
+            <Text style={local.avatarText}>{initials}</Text>
+          </View>
         </Pressable>
       </View>
+      {searchOpen && (
+        <Panel title="Menüde ara" onClose={() => setSearchOpen(false)}>
+          <OptionList
+            searchable
+            options={[...links]}
+            onChange={(id) => {
+              const target = links.find((item) => item.id === id);
+              setSearchOpen(false);
+              if (target) router.navigate(target.id);
+            }}
+          />
+        </Panel>
+      )}
     </SafeAreaView>
   );
 }
@@ -84,6 +143,28 @@ const local = StyleSheet.create({
     gap: 10,
   },
   title: { color: color.ink, fontSize: 17, fontWeight: '700', flex: 1 },
+  search: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fcfdfe',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: color.edge,
+    paddingHorizontal: 10,
+    height: 38,
+  },
+  searchText: { color: color.muted, fontSize: 14 },
+  avatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#6995e9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { color: color.white, fontSize: 11, fontWeight: '700' },
   profile: {
     minWidth: 42,
     minHeight: 42,
