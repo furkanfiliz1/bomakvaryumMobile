@@ -28,6 +28,16 @@ import type { BreedingPair, FryBatch } from '../../../src/v2/types/breeding';
 import type { dashboardFinance } from '../../../src/v2/utils/mobileDashboard';
 import type { SpawnInput } from './spawnOptions';
 import { startTestSpawn } from './testSpawn';
+import { createExpenseStore } from '../../../src/v2/services/expenseStore';
+import type { ExpenseFormData } from '../../../src/v2/types/expense';
+import type { Option } from '../components/choice';
+
+export type ExpenseOptions = {
+  categories: Option[];
+  operators: Option[];
+  customers: Option[];
+};
+type ExpenseInput = ExpenseFormData & { userName: string };
 
 export type PilotData = {
   published?: Published;
@@ -48,6 +58,9 @@ type PilotSession = {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => void;
+  expenseOptions: () => Promise<ExpenseOptions>;
+  newExpenseId: () => string;
+  saveExpense: (id: string, input: ExpenseInput) => Promise<void>;
   newSpawnId: () => string;
   saveSpawn: (id: string, input: SpawnInput) => Promise<void>;
 };
@@ -68,6 +81,54 @@ const app =
       ))
     : null;
 const auth = app ? getAuth(app) : null;
+
+function signedInTestDb() {
+  if (
+    !app ||
+    app.options.projectId !== 'bomakvaryum-test' ||
+    !auth?.currentUser
+  )
+    throw Error('Test hesabıyla tekrar giriş yap.');
+  return getFirestore(app);
+}
+
+function createExpenseActions() {
+  return {
+    async expenseOptions(): Promise<ExpenseOptions> {
+      const db = signedInTestDb();
+      const [categories, operators, customers] = await Promise.all([
+        getDocs(collection(db, 'expenseCategories')),
+        getDocs(collection(db, 'users')),
+        getDocs(collection(db, 'customers')),
+      ]);
+      const toOptions = (rows: { id: string; name: string }[]) =>
+        rows
+          .filter((row) => row.name?.trim())
+          .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+      return {
+        categories: toOptions(
+          categories.docs
+            .filter((row) => row.data().isActive !== false)
+            .map((row) => ({ id: row.data().name, name: row.data().name })),
+        ),
+        operators: toOptions(
+          operators.docs.map((row) => ({
+            id: row.id,
+            name: row.data().username,
+          })),
+        ),
+        customers: toOptions(
+          customers.docs.map((row) => ({ id: row.id, name: row.data().name })),
+        ),
+      };
+    },
+    newExpenseId() {
+      return doc(collection(signedInTestDb(), 'expenses')).id;
+    },
+  };
+}
+
+const expenseActions = createExpenseActions();
 
 async function fetchPilotData(): Promise<PilotData> {
   if (!app) throw Error('Test bağlantısı eksik.');
@@ -204,6 +265,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (!app || !auth?.currentUser)
             throw Error('Test hesabıyla tekrar giriş yap.');
           await startTestSpawn(getFirestore(app), id, input);
+          setRevision((value) => value + 1);
+        },
+        ...expenseActions,
+        async saveExpense(id, input) {
+          await createExpenseStore(signedInTestDb()).addExpense(
+            input,
+            undefined,
+            id,
+          );
           setRevision((value) => value + 1);
         },
         refresh: () => setRevision((value) => value + 1),

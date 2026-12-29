@@ -180,6 +180,7 @@ export default function Dashboard() {
               detail={finance.expenseCount + ' gider'}
               icon="trending-down"
               tone="orange"
+              onPress={() => router.navigate('/expenses')}
             />
             <MetricCard
               label="Ana kasa"
@@ -187,6 +188,7 @@ export default function Dashboard() {
               detail="Tüm dönemler"
               icon="credit-card"
               tone="violet"
+              onPress={() => router.navigate('/cash')}
             />
           </View>
           <TrendChart months={finance.months} />

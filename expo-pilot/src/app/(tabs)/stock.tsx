@@ -1,170 +1,300 @@
-import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
-import { InventoryRow } from '../../components/InventoryRow';
+import { ScrollView, Text } from 'react-native';
+import type { TankStock } from '../../../../src/v2/types/tank';
+import { dashboardStock } from '../../../../src/v2/utils/mobileDashboard';
+import { displayDate } from '../../../../src/v2/utils/reportPeriod';
 import {
-  color,
+  CompactList,
+  CompactRow,
+  ListHeading,
+  ListToolbar,
+} from '../../components/CompactList';
+import { ListFilters, allOption } from '../../components/ListFilters';
+import { Panel } from '../../components/choice';
+import {
+  Button,
+  Card,
   Loading,
   Notice,
+  Page,
+  money,
   number,
-  Segments,
   styles,
 } from '../../components/ui';
 import { usePilot } from '../../features/session';
 
-const filters = [
-  { value: 'all', label: 'Tümü' },
-  { value: 'exact', label: 'Net' },
-  { value: 'estimated', label: 'Tahmini' },
-  { value: 'unknown', label: 'Sayılmadı' },
-] as const;
+const countOptions = [
+  allOption,
+  { id: 'exact', name: 'Net' },
+  { id: 'estimated', name: 'Tahmini' },
+  { id: 'unknown', name: 'Sayılmadı' },
+];
+const countKind = (stock: TankStock) =>
+  stock.unknown ? 'unknown' : stock.estimated ? 'estimated' : 'exact';
+const optionList = (values: string[]) =>
+  [...new Set(values.filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }))
+    .map((name) => ({ id: name, name }));
+type StockGroup = {
+  id: string;
+  name: string;
+  location: string;
+  grade: string;
+  exact: number;
+  estimated: number;
+  unknown: number;
+  stocks: TankStock[];
+};
 
 export default function Stock() {
-  const { data, dataError } = usePilot();
+  const { data, dataError, refresh } = usePilot();
   const [search, setSearch] = useState('');
-  const [filter, setFilter] =
-    useState<(typeof filters)[number]['value']>('all');
+  const [count, setCount] = useState('');
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [analysis, setAnalysis] = useState(false);
+  const [selected, setSelected] = useState<string>();
   if (dataError)
     return (
-      <View style={local.top}>
+      <Page>
         <Notice warning>{dataError}</Notice>
-      </View>
+        <Button onPress={refresh}>Tekrar yükle</Button>
+      </Page>
     );
   if (!data) return <Loading />;
+
   const tanks = new Map(data.tanks.map((tank) => [tank.id, tank.code]));
-  const groups = new Map<
-    string,
-    {
-      id: string;
-      name: string;
-      tank: string;
-      grade: string;
-      exact: number;
-      estimated: number;
-      unknown: number;
-    }
-  >();
+  const stocks = data.stocks.filter(
+    (stock) => stock.unknown || stock.quantity > 0,
+  );
+  const tankCode = (stock: TankStock) =>
+    tanks.get(stock.tankId) || stock.tankName || 'Tank';
+  const stockGrade = (stock: TankStock) =>
+    stock.grade ||
+    (stock.size &&
+      { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[stock.size]) ||
+    'Boy belirtilmemiş';
   const term = search.trim().toLocaleLowerCase('tr');
-  for (const stock of data.stocks) {
-    if (!stock.unknown && !(stock.quantity > 0)) continue;
-    const name = stock.fishTypeName || 'Balık';
-    const tank = stock.tankName || tanks.get(stock.tankId) || 'Tank';
-    const grade = stock.grade || 'Boy belirtilmemiş';
-    if (
-      !(name + ' ' + tank + ' ' + grade).toLocaleLowerCase('tr').includes(term)
-    )
-      continue;
-    const id = JSON.stringify([
+  const matching = stocks.filter(
+    (stock) =>
+      (!filters.tank || tankCode(stock) === filters.tank) &&
+      (!filters.grade || stockGrade(stock) === filters.grade) &&
+      (!filters.category || stock.categoryName === filters.category) &&
+      (!count || countKind(stock) === count) &&
+      [
+        stock.fishTypeName,
+        tankCode(stock),
+        stockGrade(stock),
+        stock.sectionName,
+      ]
+        .join(' ')
+        .toLocaleLowerCase('tr')
+        .includes(term),
+  );
+  const groups = new Map<string, StockGroup>();
+  for (const stock of matching) {
+    const grade = stockGrade(stock);
+    const section = stock.sectionName || stock.sectionId || 'main';
+    const key = JSON.stringify([
       stock.tankId,
       stock.sectionId || 'main',
       stock.fishTypeId,
       grade,
     ]);
-    const group = groups.get(id) || {
-      id,
-      name,
-      tank,
+    const group = groups.get(key) || {
+      id: key,
+      name: stock.fishTypeName || 'Balık',
+      location:
+        section === 'main'
+          ? tankCode(stock)
+          : tankCode(stock) + ' / ' + section,
       grade,
       exact: 0,
       estimated: 0,
       unknown: 0,
+      stocks: [],
     };
-    if (stock.unknown) group.unknown += 1;
-    else if (stock.estimated) group.estimated += stock.quantity;
-    else group.exact += stock.quantity;
-    groups.set(id, group);
+    group[countKind(stock)] += stock.unknown ? 1 : stock.quantity;
+    group.stocks.push(stock);
+    groups.set(key, group);
   }
-  const matching = [...groups.values()].filter(
-    (group) => filter === 'all' || group[filter] > 0,
-  );
-  matching.sort(
+  const rows = [...groups.values()].sort(
     (a, b) =>
-      a.tank.localeCompare(b.tank, 'tr', { numeric: true }) ||
+      a.location.localeCompare(b.location, 'tr', { numeric: true }) ||
       a.name.localeCompare(b.name, 'tr'),
   );
-  const total = matching.reduce((n, row) => n + row.exact, 0);
-  const estimated = matching.reduce((n, row) => n + row.estimated, 0);
+  const totals = dashboardStock(matching);
+  const heading = (
+    <ListHeading
+      title={analysis ? 'Stok analizi' : 'Stok yönetimi'}
+      subtitle={number(rows.length) + ' stok grubu'}
+      analysis={analysis}
+      onAnalysis={() => setAnalysis(!analysis)}
+    />
+  );
+  const detail = selected && groups.get(selected);
   return (
-    <View style={styles.page}>
-      <FlatList
-        data={matching}
-        keyExtractor={(item) => item.id}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={local.body}
-        ListHeaderComponent={
-          <View style={local.top}>
-            <View>
-              <Text accessibilityRole="header" style={styles.heading}>
-                Güncel stok
-              </Text>
-              <Text style={styles.muted}>
-                {matching.length} grup · {number(total)} net adet
-                {estimated ? ' · ≈ ' + number(estimated) : ''}
-              </Text>
-            </View>
-            <View style={local.search}>
-              <Feather name="search" size={17} color={color.muted} />
-              <TextInput
-                accessibilityLabel="Stok ara"
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Tür, tank veya boy ara"
-                placeholderTextColor={color.muted}
-                autoCorrect={false}
-                style={local.input}
+    <>
+      {analysis ? (
+        <CompactList
+          rows={totals.groups}
+          rowKey={(_, index) => String(index)}
+          header={
+            <>
+              {heading}
+              <Card>
+                <Text style={styles.label}>Stok özeti</Text>
+                <Text style={styles.muted}>
+                  {number(totals.exact)} net · ≈ {number(totals.estimated)}{' '}
+                  tahmini
+                </Text>
+                <Text style={styles.muted}>
+                  {number(totals.unknown)} kayıt sayım bekliyor
+                </Text>
+                <Text style={styles.muted}>
+                  Net stok alış maliyeti {money(totals.purchaseCost)}
+                </Text>
+                <Text style={styles.muted}>
+                  Satışa ayrılan stok değeri {money(totals.exactSaleValue)} net
+                  · ≈ {money(totals.estimatedSaleValue)} tahmini
+                </Text>
+              </Card>
+              <Text style={styles.label}>Türe göre stok</Text>
+            </>
+          }
+          empty="Eşleşen stok yok."
+          renderRow={(row) => (
+            <CompactRow
+              title={row.name}
+              value={number(row.exact) + ' net'}
+              detail={[
+                row.estimated > 0 && '≈ ' + number(row.estimated),
+                row.unknown > 0 && 'Sayım gerekli',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+          )}
+        />
+      ) : (
+        <CompactList
+          rows={rows}
+          rowKey={(row) => row.id}
+          header={
+            <>
+              {heading}
+              <ListToolbar
+                searchLabel="Stok ara"
+                search={search}
+                onSearch={setSearch}
+                selectionLabel="Sayım durumu"
+                options={countOptions}
+                value={count}
+                onSelect={setCount}
+                onFilters={() => setFilterOpen(true)}
+                filterCount={Object.values(filters).filter(Boolean).length}
               />
-            </View>
-            <Segments
-              options={filters}
-              value={filter}
-              onChange={setFilter}
-              label="Sayım filtresi"
+            </>
+          }
+          empty="Eşleşen stok yok."
+          renderRow={(row) => (
+            <CompactRow
+              title={row.name}
+              subtitle={row.location + ' · ' + row.grade}
+              value={
+                row.exact
+                  ? number(row.exact)
+                  : row.estimated
+                    ? '≈ ' + number(row.estimated)
+                    : '—'
+              }
+              detail={[
+                row.exact > 0 &&
+                  row.estimated > 0 &&
+                  '≈ ' + number(row.estimated) + ' tahmini',
+                !row.exact && row.estimated > 0 && 'Tahmini',
+                row.unknown > 0 && 'Sayım gerekli',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              tone={row.unknown ? 'warning' : 'positive'}
+              onPress={() => setSelected(row.id)}
             />
-          </View>
-        }
-        ListEmptyComponent={
-          <View style={local.top}>
-            <Notice>Eşleşen stok yok.</Notice>
-          </View>
-        }
-        ItemSeparatorComponent={() => <View style={local.separator} />}
-        renderItem={({ item }) => (
-          <View style={local.item}>
-            <InventoryRow
-              title={item.name}
-              subtitle={item.tank + ' · ' + item.grade}
-              exact={item.exact}
-              estimated={item.estimated}
-              unknown={item.unknown}
-            />
-          </View>
-        )}
-      />
-    </View>
+          )}
+        />
+      )}
+      {filterOpen && (
+        <ListFilters
+          fields={[
+            {
+              key: 'tank',
+              label: 'Tank',
+              options: optionList(stocks.map(tankCode)),
+            },
+            {
+              key: 'grade',
+              label: 'Boy grubu',
+              options: optionList(stocks.map(stockGrade)),
+            },
+            {
+              key: 'category',
+              label: 'Kategori',
+              options: optionList(stocks.map((row) => row.categoryName || '')),
+            },
+          ]}
+          values={filters}
+          onApply={(next) => {
+            setFilters(next);
+            setFilterOpen(false);
+          }}
+          onClose={() => setFilterOpen(false)}
+        />
+      )}
+      {detail && (
+        <Panel title={detail.name} onClose={() => setSelected(undefined)}>
+          <Text style={styles.muted}>
+            {detail.location} · {detail.grade}
+          </Text>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            style={{ flexGrow: 0 }}
+          >
+            {detail.stocks.map((stock, index) => (
+              <Card key={stock.id || index} style={{ marginBottom: 8 }}>
+                <Text style={styles.label}>
+                  {stock.unknown
+                    ? 'Sayım gerekli'
+                    : (stock.estimated ? '≈ ' : '') +
+                      number(stock.quantity) +
+                      ' adet'}
+                </Text>
+                <Text style={styles.muted}>
+                  Birim alış maliyeti{' '}
+                  {stock.unitCost == null ? '—' : money(stock.unitCost)}
+                </Text>
+                <Text style={styles.muted}>
+                  Tahmini birim fiyat{' '}
+                  {stock.estimatedPrice == null
+                    ? '—'
+                    : money(stock.estimatedPrice)}
+                </Text>
+                <Text style={styles.muted}>
+                  {stock.purpose === 'breeding'
+                    ? 'Damızlık'
+                    : stock.purpose === 'sale'
+                      ? 'Satışa ayrılan stok'
+                      : 'Kullanım amacı belirtilmemiş'}
+                </Text>
+                {!!stock.lastUpdated && (
+                  <Text style={styles.muted}>
+                    Güncelleme {displayDate(stock.lastUpdated)}
+                  </Text>
+                )}
+              </Card>
+            ))}
+          </ScrollView>
+        </Panel>
+      )}
+    </>
   );
 }
-const local = StyleSheet.create({
-  body: {
-    paddingBottom: 24,
-    paddingHorizontal: 14,
-    width: '100%',
-    maxWidth: 740,
-    alignSelf: 'center',
-  },
-  top: { paddingVertical: 14, gap: 10 },
-  search: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 11,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: color.edge,
-    backgroundColor: color.white,
-  },
-  input: { flex: 1, minHeight: 44, fontSize: 16, color: color.ink },
-  item: { backgroundColor: color.white },
-  separator: { height: StyleSheet.hairlineWidth, backgroundColor: color.edge },
-});

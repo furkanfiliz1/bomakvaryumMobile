@@ -1,15 +1,13 @@
-import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
-import {
-  FlatList,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Panel } from '../../components/choice';
+import {
+  CompactList,
+  CompactRow,
+  FilterIcon,
+  ListHeading,
+  ListToolbar,
+} from '../../components/CompactList';
 import {
   initialTankFilters,
   TankFilters,
@@ -18,12 +16,10 @@ import {
 import {
   Button,
   Card,
-  color,
   Loading,
   Notice,
   number,
   Page,
-  Segments,
   styles,
 } from '../../components/ui';
 import { TankAnalysis, type TankDrilldown } from '../../features/TankAnalysis';
@@ -42,9 +38,9 @@ import {
 } from '../../../../src/v2/utils/tankList';
 
 const filters = [
-  { value: 'all', label: 'Tümü' },
-  { value: 'empty', label: 'Boş' },
-  { value: 'full', label: 'Dolu' },
+  { id: 'all', name: 'Tümü' },
+  { id: 'empty', name: 'Boş' },
+  { id: 'full', name: 'Dolu' },
 ] as const;
 
 export default function Tanks() {
@@ -136,94 +132,52 @@ export default function Tanks() {
     setDrilldown(item);
     setMode('list');
   }
-  const filterButton = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        filterCount
-          ? 'Detaylı filtre · ' + filterCount + ' aktif'
-          : 'Detaylı filtre'
-      }
-      onPress={() => setFilterOpen(true)}
-      style={[local.filterButton, filterCount > 0 && local.filterActive]}
-    >
-      <Feather name="sliders" size={15} color={color.teal} />
-      <Text style={local.filterText}>
-        {filterCount ? 'Filtre ' + filterCount : 'Filtre'}
-      </Text>
-    </Pressable>
-  );
   const header = (
-    <View style={local.top}>
-      <View style={local.titleRow}>
-        <View style={{ flex: 1 }}>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {mode === 'list' ? 'Tank listesi' : 'Tank analizi'}
-          </Text>
-          <Text style={styles.muted}>
-            {summary.physical} tank · {summary.sections} bölüm
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={mode === 'list' ? 'Analizi aç' : 'Listeye dön'}
-          accessibilityState={{ selected: mode === 'analysis' }}
-          onPress={() => setMode(mode === 'list' ? 'analysis' : 'list')}
-          style={local.chart}
-        >
-          <Feather
-            name={mode === 'list' ? 'pie-chart' : 'list'}
-            size={20}
-            color={color.teal}
-          />
-        </Pressable>
-      </View>
+    <>
+      <ListHeading
+        title={mode === 'list' ? 'Tank listesi' : 'Tank analizi'}
+        subtitle={summary.physical + ' tank · ' + summary.sections + ' bölüm'}
+        analysis={mode === 'analysis'}
+        onAnalysis={() => setMode(mode === 'list' ? 'analysis' : 'list')}
+      />
       {summary.missing > 0 && (
         <Notice warning>{summary.missing} tankın envanter kaydı eksik.</Notice>
       )}
-      {mode === 'list' && (
+      {mode === 'list' ? (
         <>
-          <View style={local.search}>
-            <Feather name="search" size={17} color={color.muted} />
-            <TextInput
-              accessibilityLabel="Tank ara"
-              placeholder="Tank kodu veya oda ara"
-              placeholderTextColor={color.muted}
-              value={search}
-              onChangeText={setSearch}
-              autoCorrect={false}
-              style={local.input}
-            />
-          </View>
-          <View style={local.filters}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Segments
-                options={filters}
-                value={detailedStatus || physicalView ? undefined : filter}
-                onChange={(status) => {
-                  setDrilldown(undefined);
-                  setFilterValues((previous) => ({ ...previous, status }));
-                }}
-                label="Tank durumu"
-              />
-            </View>
-            {filterButton}
-          </View>
-          <Text style={styles.muted} numberOfLines={1}>
-            {number(matching.length)} {physicalView ? 'fiziksel tank' : 'bölüm'}
-            {filterContext ? ' · ' + filterContext : ''}
-          </Text>
+          <ListToolbar
+            searchLabel="Tank ara"
+            search={search}
+            onSearch={setSearch}
+            selectionLabel="Tank durumu"
+            options={[...filters]}
+            value={detailedStatus || physicalView ? 'all' : filter}
+            onSelect={(key) => {
+              const status =
+                filters.find((option) => option.id === key)?.id || 'all';
+              setDrilldown(undefined);
+              setFilterValues((previous) => ({ ...previous, status }));
+            }}
+            onFilters={() => setFilterOpen(true)}
+            filterCount={filterCount}
+          />
+          {(filterContext || search.trim() || filter !== 'all') && (
+            <Text style={styles.muted} numberOfLines={1}>
+              {number(matching.length)}{' '}
+              {physicalView ? 'fiziksel tank' : 'bölüm'}
+              {filterContext ? ' · ' + filterContext : ''}
+            </Text>
+          )}
         </>
-      )}
-      {mode === 'analysis' && (
+      ) : (
         <View style={local.filters}>
           <Text style={[styles.muted, { flex: 1 }]} numberOfLines={1}>
             {filterContext || 'Tüm odalar'}
           </Text>
-          {filterButton}
+          <FilterIcon count={filterCount} onPress={() => setFilterOpen(true)} />
         </View>
       )}
-    </View>
+    </>
   );
   const activeRoomStats = rooms.filter((room) => matchesLocation(room.id));
   const selectedTank =
@@ -244,16 +198,12 @@ export default function Tanks() {
   return (
     <View style={styles.page}>
       {mode === 'list' ? (
-        <FlatList
-          data={matching}
-          ListHeaderComponent={header}
-          contentContainerStyle={local.body}
-          keyExtractor={(item) => item.id || item.tankId}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          ListEmptyComponent={<Notice>Eşleşen tank veya bölüm yok.</Notice>}
-          ItemSeparatorComponent={() => <View style={local.separator} />}
-          renderItem={({ item }) => {
+        <CompactList
+          rows={matching}
+          rowKey={(item) => item.id || item.tankId}
+          header={header}
+          empty="Eşleşen tank veya bölüm yok."
+          renderRow={(item) => {
             const status = physicalView
               ? physicalOccupancy(item.physicalSections || [item])
               : sectionOccupancy(item);
@@ -269,31 +219,24 @@ export default function Tanks() {
                     }[status]
                   : item.usage;
             return (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={item.code + ' · ' + usage}
+              <CompactRow
+                title={item.code}
+                value={usage}
+                tone={
+                  status === 'uncertain'
+                    ? 'warning'
+                    : status === 'full'
+                      ? 'positive'
+                      : 'neutral'
+                }
                 onPress={() => setSelected(item)}
-                style={local.row}
-              >
-                <View style={local.marker}>
-                  <Feather name="database" size={17} color={color.teal} />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.label} numberOfLines={1}>
-                    {item.code}
-                  </Text>
-                </View>
-                <Text style={[local.badge, status === 'full' && local.full]}>
-                  {usage}
-                </Text>
-                <Feather name="chevron-right" size={14} color={color.muted} />
-              </Pressable>
+              />
             );
           }}
         />
       ) : (
         <ScrollView contentContainerStyle={local.body}>
-          {header}
+          <View style={local.top}>{header}</View>
           {activeRoomStats.length > 0 ? (
             <TankAnalysis rooms={activeRoomStats} onDrilldown={openDrilldown} />
           ) : (
@@ -356,71 +299,7 @@ const local = StyleSheet.create({
     paddingBottom: 20,
   },
   top: { paddingVertical: 12, gap: 10 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   filters: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  filterButton: {
-    flexDirection: 'row',
-    gap: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-    paddingHorizontal: 9,
-    borderRadius: 9,
-    backgroundColor: color.white,
-    borderColor: color.edge,
-    borderWidth: 1,
-  },
-  filterActive: { backgroundColor: color.pale, borderColor: '#b1d5e6' },
-  filterText: { color: color.teal, fontWeight: '700', fontSize: 13 },
-  chart: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: color.white,
-    borderWidth: 1,
-    borderColor: color.edge,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: color.edge,
-    borderRadius: 8,
-    paddingHorizontal: 11,
-    backgroundColor: color.white,
-  },
-  input: { flex: 1, minHeight: 44, fontSize: 16, color: color.ink },
-  row: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    backgroundColor: color.white,
-  },
-  marker: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: color.pale,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badge: {
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-    borderRadius: 5,
-    backgroundColor: '#edf2f5',
-    color: color.muted,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  full: { backgroundColor: '#e9f6f0', color: '#087c65' },
-  separator: { height: StyleSheet.hairlineWidth, backgroundColor: color.edge },
   detail: {
     flexDirection: 'row',
     justifyContent: 'space-between',

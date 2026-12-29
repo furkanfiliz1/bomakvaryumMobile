@@ -16,6 +16,8 @@ function Header({ title }: { title: string }) {
     { id: '/placement', name: 'Yerleşim' },
     { id: '/tanks', name: 'Tanklar' },
     { id: '/stock', name: 'Stok' },
+    { id: '/cash', name: 'Kasa' },
+    { id: '/expenses', name: 'Giderler' },
     { id: '/more', name: 'Diğer' },
   ] as const;
   const initials = session
@@ -123,6 +125,8 @@ export default function TabLayout() {
         options={{ title: 'Tanklar', tabBarIcon: tabIcon('database') }}
       />
       <Tabs.Screen name="stock" options={{ title: 'Stok', href: null }} />
+      <Tabs.Screen name="cash" options={{ title: 'Kasa', href: null }} />
+      <Tabs.Screen name="expenses" options={{ title: 'Giderler', href: null }} />
       <Tabs.Screen
         name="more/index"
         options={{ title: 'Diğer', tabBarIcon: tabIcon('grid') }}
