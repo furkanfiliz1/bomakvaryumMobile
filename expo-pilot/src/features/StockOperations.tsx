@@ -1,3 +1,4 @@
+import { ColonyPairForm } from '../../../src/v2/mobile/ColonyPairForm';
 import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { operationId, useDataV2 } from '../../../src/v2/mobile/data';
@@ -21,23 +22,24 @@ export function StockOperations({
   stockId?: string;
   tankId?: string;
   sectionId?: string;
-  initialAction?: 'count';
+  initialAction?: 'count' | 'move' | 'pair';
   fromPlacement?: boolean;
 }) {
   const d = useDataV2();
   const router = useRouter();
   const [action, setAction] = useState<
     'count' | 'move' | 'purpose' | undefined
-  >(initialAction);
+  >(initialAction === 'pair' ? undefined : initialAction);
   const [correct, setCorrect] = useState(false);
-  const stock = d.current.stocks.find((item) => item.id === stockId);
+  const [pair, setPair] = useState(initialAction === 'pair');
+  const stock = d.current.stocks.find(item => item.id === stockId);
   const tank = d.current.tanks.find(
-    (item) => item.id === (stock?.tankId || tankId),
+    item => item.id === (stock?.tankId || tankId),
   );
   const section =
     tank && resolveSection(tank, stock?.sectionId || sectionId || 'main');
   const row = d.current.rows.find(
-    (item) =>
+    item =>
       item.tankId === tank?.id && item.slot === section?.id && item.isActive,
   );
   const close = () =>
@@ -73,6 +75,7 @@ export function StockOperations({
         </Button>
       </Page>
     );
+  if (pair && stock) return <ColonyPairForm stock={stock} onClose={close} />;
   if (!stockId || action)
     return (
       <StockForm
@@ -92,6 +95,11 @@ export function StockOperations({
         {stock && !stock.unknown && stock.quantity > 0 && (
           <Button outline onPress={() => setAction('move')}>
             Taşı / boy değiştir
+          </Button>
+        )}
+        {stock?.colony && !stock.unknown && stock.quantity >= 2 && (
+          <Button outline onPress={() => setPair(true)}>
+            Çift ayır
           </Button>
         )}
         <Button outline onPress={() => setAction('purpose')}>

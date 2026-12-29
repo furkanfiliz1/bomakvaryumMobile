@@ -30,7 +30,7 @@ config.resolver.resolveRequest = (context, name, platform) => {
   }
   if (
     origin.startsWith(shared + path.sep) &&
-    /^(react|react-native|firebase|react-native-safe-area-context)(\/|$)/.test(
+    /^(react|react-native|firebase|react-native-safe-area-context|react-native-svg)(\/|$)/.test(
       name,
     )
   ) {

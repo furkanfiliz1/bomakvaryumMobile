@@ -1,3 +1,4 @@
+import { VisualTarget } from './VisualTarget';
 import { confirmAction } from './confirm';
 import { Intake, FryHistory } from './FryExtras';
 import { cartStockAvailable, makeCartLine } from '../utils/saleCart';
@@ -107,7 +108,7 @@ export function SalesScreen({
       {!cart.lines.length && (
         <Text style={ui.muted}>Tanklardan satılacak balıkları ekle.</Text>
       )}
-      {cart.lines.map((l) => (
+      {cart.lines.map(l => (
         <Card key={l.id}>
           <View style={ui.between}>
             <Text style={ui.label}>
@@ -120,7 +121,7 @@ export function SalesScreen({
               onPress={() =>
                 setCart({
                   ...cart,
-                  lines: cart.lines.filter((x) => x.id !== l.id),
+                  lines: cart.lines.filter(x => x.id !== l.id),
                 })
               }
             />
@@ -138,27 +139,27 @@ export function SalesScreen({
               label="Müşteri"
               value={cart.customerId}
               options={d.customers.rows
-                .filter((c) => c.id)
-                .map((c) => ({ id: c.id!, name: c.name }))}
-              onChange={(id) => setCart({ ...cart, customerId: id })}
+                .filter(c => c.id)
+                .map(c => ({ id: c.id!, name: c.name }))}
+              onChange={id => setCart({ ...cart, customerId: id })}
             />
           )}
           {frozen && (
             <Text style={ui.text}>
-              {d.customers.rows.find((c) => c.id === cart.customerId)?.name ||
+              {d.customers.rows.find(c => c.id === cart.customerId)?.name ||
                 cart.customerId}
             </Text>
           )}
           <Field
             label="Satış tarihi (YYYY-AA-GG)"
             value={cart.date}
-            onChangeText={(date) => setCart({ ...cart, date })}
+            onChangeText={date => setCart({ ...cart, date })}
             editable={!frozen}
           />
           <Field
             label="İndirim"
             value={cart.discount}
-            onChangeText={(discount) => setCart({ ...cart, discount })}
+            onChangeText={discount => setCart({ ...cart, discount })}
             keyboardType="decimal-pad"
             editable={!frozen}
           />
@@ -201,19 +202,19 @@ export function SalesScreen({
       )}
       {[...d.sales.rows]
         .filter(
-          (s) =>
+          s =>
             inPeriod(s.date, period) &&
             (
               s.customerName +
               ' ' +
-              (s.items || []).map((i) => i.fishName).join(' ')
+              (s.items || []).map(i => i.fishName).join(' ')
             )
               .toLocaleLowerCase('tr')
               .includes(search.toLocaleLowerCase('tr')),
         )
         .sort((a, b) => calendarDay(b.date).localeCompare(calendarDay(a.date)))
         .slice(0, limit)
-        .map((s) => (
+        .map(s => (
           <Card key={s.id}>
             <View style={ui.between}>
               <View>
@@ -227,7 +228,7 @@ export function SalesScreen({
           </Card>
         ))}
       {d.sales.rows.length > limit && (
-        <Btn label="Daha fazla" alt onPress={() => setLimit((n) => n + 30)} />
+        <Btn label="Daha fazla" alt onPress={() => setLimit(n => n + 30)} />
       )}
       {detail && (
         <Dialog
@@ -248,7 +249,7 @@ export function SalesScreen({
           ))}
           {d.payments.ready &&
             detail.id &&
-            !d.payments.rows.some((p) => p.saleId === detail.id) && (
+            !d.payments.rows.some(p => p.saleId === detail.id) && (
               <Btn
                 label="Düzenle / iptal"
                 alt
@@ -283,12 +284,12 @@ export function ProductionScreen({
   const [q, setQ] = useState('');
   const [batch, setBatch] = useState<FryBatch>();
   const [mode, setMode] = useState<'pairs' | 'fry'>(initialMode);
-  const pairs = d.pairs.rows.filter((p) => showClosed || p.isActive);
+  const pairs = d.pairs.rows.filter(p => showClosed || p.isActive);
   const batches = d.batches.rows.filter(
-    (b) => showClosed || b.stage !== 'closed',
+    b => showClosed || b.stage !== 'closed',
   );
   const tankName = (tankId?: string | null, slot?: string) => {
-    const t = d.current.tanks.find((x) => x.id === tankId);
+    const t = d.current.tanks.find(x => x.id === tankId);
     return t ? locationName(t, slot) : 'Tank belirsiz';
   };
   return (
@@ -328,7 +329,7 @@ export function ProductionScreen({
         <Btn
           alt
           label={showClosed ? 'Aktifler' : 'Tümü'}
-          onPress={() => setShowClosed((v) => !v)}
+          onPress={() => setShowClosed(v => !v)}
         />
       </View>
       {mode === 'pairs' && (
@@ -340,7 +341,7 @@ export function ProductionScreen({
           }}
         >
           {pairs
-            .map((p) => ({ p, tank: tankName(p.tankId, p.sectionId) }))
+            .map(p => ({ p, tank: tankName(p.tankId, p.sectionId) }))
             .filter(({ p, tank }) =>
               [tank, p.pairCode, p.maleFishName, p.femaleFishName]
                 .join(' ')
@@ -425,7 +426,7 @@ export function ProductionScreen({
       )}
       {mode === 'fry' &&
         batches
-          .filter((b) =>
+          .filter(b =>
             (
               b.fishTypeName +
               ' ' +
@@ -438,7 +439,7 @@ export function ProductionScreen({
               .toLocaleLowerCase('tr')
               .includes(q.toLocaleLowerCase('tr')),
           )
-          .map((b) => (
+          .map(b => (
             <Card key={b.id}>
               <Text style={ui.label}>
                 {b.sourceTankLabel || b.pairCode || 'Çiftsiz'} →{' '}
@@ -531,7 +532,7 @@ export function SpawnForm({
     <Dialog
       title={
         locationName(
-          d.current.tanks.find((t) => t.id === pair.tankId),
+          d.current.tanks.find(t => t.id === pair.tankId),
           pair.sectionId,
         ) + ' · Yavru al'
       }
@@ -542,8 +543,8 @@ export function SpawnForm({
         label="Yavru türü"
         value={fish}
         options={d.fish.rows
-          .filter((f) => f.id)
-          .map((f) => ({ id: f.id!, name: f.name }))}
+          .filter(f => f.id)
+          .map(f => ({ id: f.id!, name: f.name }))}
         onChange={setFish}
       />
       <Choice
@@ -555,7 +556,7 @@ export function SpawnForm({
             ? [{ id: 'aquarium', name: 'Akvaryum · kendi tankında' }]
             : []),
         ]}
-        onChange={(id) => setEggSite(id === 'aquarium' ? 'aquarium' : 'tile')}
+        onChange={id => setEggSite(id === 'aquarium' ? 'aquarium' : 'tile')}
       />
       {eggSite === 'tile' && (
         <Choice
@@ -577,7 +578,7 @@ export function SpawnForm({
           id,
           name,
         }))}
-        onChange={(v) => setKind(v as CountKind)}
+        onChange={v => setKind(v as CountKind)}
       />
       {kind !== 'unknown' && (
         <Field
@@ -603,11 +604,11 @@ export function PairForm({ onClose }: { onClose: () => void }) {
   const lock = useRef(false);
   const op = useRef(operationId());
   const options = d.fish.rows
-    .filter((f) => f.id)
-    .map((f) => ({ id: f.id!, name: f.name }));
+    .filter(f => f.id)
+    .map(f => ({ id: f.id!, name: f.name }));
   const tanks = d.current.rows
-    .filter((r) => r.isActive && r.slot && r.usage === 'Boş')
-    .map((r) => ({
+    .filter(r => r.isActive && r.slot && r.usage === 'Boş')
+    .map(r => ({
       id: r.tankId + '|' + r.slot,
       name: r.code + ' · ' + r.roomName,
     }));
@@ -709,9 +710,9 @@ export function FryForm({
   const lock = useRef(false);
   const op = useRef(operationId());
   const [mergeTarget, setMergeTarget] = useState('');
-  const tank = d.current.tanks.find((t) => t.id === batch.tankId);
+  const tank = d.current.tanks.find(t => t.id === batch.tankId);
   const others = d.batches.rows.filter(
-    (b) =>
+    b =>
       tank &&
       b.id !== batch.id &&
       b.stage !== 'closed' &&
@@ -788,8 +789,8 @@ export function FryForm({
   const targets =
     action === 'stock'
       ? d.current.rows
-          .filter((r) => r.isActive && r.slot)
-          .map((r) => ({
+          .filter(r => r.isActive && r.slot)
+          .map(r => ({
             id: r.tankId + '|' + r.slot,
             name: r.code + ' · ' + r.roomName,
           }))
@@ -842,7 +843,7 @@ export function FryForm({
         label="İşlem"
         value={action}
         options={options}
-        onChange={(v) => {
+        onChange={v => {
           setAction(v as BatchAction);
           if (v !== 'check' && kind === 'unknown') setKind('estimated');
           if (v.startsWith('correct')) {
@@ -863,7 +864,7 @@ export function FryForm({
         <Choice
           label="Hedef parti · kaynak kapanacak"
           value={mergeTarget}
-          options={others.map((b) => ({
+          options={others.map(b => ({
             id: b.id,
             name: [
               b.sourceTankLabel || b.pairCode || b.fishTypeName,
@@ -916,12 +917,12 @@ export function FryForm({
         <View style={ui.row}>
           {targets
             .filter(
-              (o) =>
+              o =>
                 o.name.includes('Yavru tankı') &&
                 o.id !== batch.tankId + '|' + batch.sectionId,
             )
             .slice(0, 4)
-            .map((o) => (
+            .map(o => (
               <Btn
                 key={o.id}
                 label={
@@ -933,6 +934,18 @@ export function FryForm({
               />
             ))}
         </View>
+      )}
+      {needsTarget && (
+        <VisualTarget
+          options={targets}
+          value={target}
+          onChange={setTarget}
+          source={
+            batch.tankId
+              ? batch.tankId + '|' + (batch.sectionId || 'main')
+              : undefined
+          }
+        />
       )}
       {needsTarget && (
         <Choice
@@ -950,7 +963,7 @@ export function FryForm({
           options={Object.entries(countLabels)
             .filter(([id]) => check || id !== 'unknown')
             .map(([id, name]) => ({ id, name }))}
-          onChange={(v) => setKind(v as CountKind)}
+          onChange={v => setKind(v as CountKind)}
         />
       )}
       {needsCount && (!check || kind !== 'unknown') && (
@@ -966,7 +979,7 @@ export function FryForm({
           <Choice
             label="Boy"
             value={grade}
-            options={grades.map((g) => ({ id: g, name: gradeLabel(g) }))}
+            options={grades.map(g => ({ id: g, name: gradeLabel(g) }))}
             onChange={setGrade}
           />
           <Field
@@ -1022,10 +1035,10 @@ export function FinanceScreen({
   const [mode, setMode] = useState<'collections' | 'expenses'>(initialMode);
   const received = (id?: string) =>
     d.payments.rows
-      .filter((p) => p.saleId === id)
+      .filter(p => p.saleId === id)
       .reduce((n, p) => n + Number(p.collectedAmount || 0), 0);
   const unpaid = d.sales.rows.filter(
-    (s) =>
+    s =>
       s.id &&
       s.total - received(s.id) > 0.005 &&
       inPeriod(s.date, period) &&
@@ -1061,7 +1074,7 @@ export function FinanceScreen({
         <Btn
           label={history ? 'Bekleyen tahsilatlar' : 'Tahsilat geçmişi'}
           alt
-          onPress={() => setHistory((v) => !v)}
+          onPress={() => setHistory(v => !v)}
         />
       )}
       {mode === 'collections' &&
@@ -1076,7 +1089,7 @@ export function FinanceScreen({
               Kalan{' '}
               {money(unpaid.reduce((n, s) => n + s.total - received(s.id), 0))}
             </Text>
-            {unpaid.map((s) => (
+            {unpaid.map(s => (
               <Card key={s.id}>
                 <View style={ui.between}>
                   <View>
@@ -1110,13 +1123,13 @@ export function FinanceScreen({
         history &&
         d.payments.rows
           .filter(
-            (p) =>
+            p =>
               inPeriod(p.date, period) &&
               p.customerName
                 .toLocaleLowerCase('tr')
                 .includes(query.toLocaleLowerCase('tr')),
           )
-          .map((p) => (
+          .map(p => (
             <Card key={p.id}>
               <Text style={ui.label}>
                 {p.customerName} · {money(p.collectedAmount)}
@@ -1138,7 +1151,7 @@ export function FinanceScreen({
                           onPress: () =>
                             collectionService
                               .deleteCollection(p.id!)
-                              .catch((e) => setFinanceError(errorMessage(e))),
+                              .catch(e => setFinanceError(errorMessage(e))),
                         },
                       ],
                     )
@@ -1159,7 +1172,7 @@ export function FinanceScreen({
             {money(
               d.expenses.rows
                 .filter(
-                  (e) =>
+                  e =>
                     inPeriod(e.date, month) &&
                     (e.category + ' ' + (e.description || ''))
                       .toLocaleLowerCase('tr')
@@ -1170,13 +1183,13 @@ export function FinanceScreen({
           </Text>
           {d.expenses.rows
             .filter(
-              (e) =>
+              e =>
                 inPeriod(e.date, month) &&
                 (e.category + ' ' + (e.description || ''))
                   .toLocaleLowerCase('tr')
                   .includes(query.toLocaleLowerCase('tr')),
             )
-            .map((e) => (
+            .map(e => (
               <Card key={e.id}>
                 <View style={ui.between}>
                   <Text style={ui.label}>{e.category}</Text>
@@ -1203,9 +1216,7 @@ export function FinanceScreen({
                               onPress: () =>
                                 expenseService
                                   .deleteExpense(e.id!)
-                                  .catch((e) =>
-                                    setFinanceError(errorMessage(e)),
-                                  ),
+                                  .catch(e => setFinanceError(errorMessage(e))),
                             },
                           ],
                         )
@@ -1311,7 +1322,7 @@ export function SaleEdit({
   const [discount, setDiscount] = useState(String(sale.discount || 0));
   const [notes, setNotes] = useState(sale.notes || '');
   const [items, setItems] = useState(
-    (sale.items || []).map((i) => ({
+    (sale.items || []).map(i => ({
       ...i,
       qtyText: String(i.quantity),
       giftText: String(i.gift || 0),
@@ -1330,7 +1341,7 @@ export function SaleEdit({
       if (remove) {
         await salesService.deleteSale(sale.id);
       } else {
-        const c = d.customers.rows.find((c) => c.id === customer);
+        const c = d.customers.rows.find(c => c.id === customer);
         if (!c?.id || !validDay(date) || !items.length)
           throw Error('Tarih, müşteri ve kalem gerekli.');
         const lines = items.map(({ qtyText, giftText, priceText, ...i }) => {
@@ -1374,27 +1385,27 @@ export function SaleEdit({
         label="Müşteri"
         value={customer}
         options={d.customers.rows
-          .filter((c) => c.id)
-          .map((c) => ({ id: c.id!, name: c.name }))}
+          .filter(c => c.id)
+          .map(c => ({ id: c.id!, name: c.name }))}
         onChange={setCustomer}
       />
       <Field label="Satış tarihi" value={date} onChangeText={setDate} />
-      {d.ready && !items.some((i) => i.legacyStock) && (
+      {d.ready && !items.some(i => i.legacyStock) && (
         <Choice
           label="Stoktan kalem ekle"
           value=""
           options={d.current.stocks
             .filter(
-              (s) =>
+              s =>
                 cartStockAvailable(s, d.current.tanks) &&
                 s.purpose !== 'breeding' &&
-                !items.some((i) => i.stockId === s.id),
+                !items.some(i => i.stockId === s.id),
             )
-            .map((s) => ({
+            .map(s => ({
               id: s.id!,
               name: [
                 locationName(
-                  d.current.tanks.find((t) => t.id === s.tankId),
+                  d.current.tanks.find(t => t.id === s.tankId),
                   s.sectionId,
                 ),
                 s.fishTypeName,
@@ -1402,9 +1413,9 @@ export function SaleEdit({
                 portion(s),
               ].join(' · '),
             }))}
-          onChange={(id) => {
+          onChange={id => {
             try {
-              const s = d.current.stocks.find((x) => x.id === id)!;
+              const s = d.current.stocks.find(x => x.id === id)!;
               const price = Number(s.estimatedPrice || 0);
               const {
                 id: lineId,
@@ -1413,11 +1424,11 @@ export function SaleEdit({
                 ...line
               } = makeCartLine(
                 s,
-                d.current.tanks.find((t) => t.id === s.tankId)!,
+                d.current.tanks.find(t => t.id === s.tankId)!,
                 { quantity: 1, gift: 0, unitPrice: price },
                 operationId(),
               );
-              setItems((old) => [
+              setItems(old => [
                 ...old,
                 {
                   ...line,
@@ -1445,13 +1456,13 @@ export function SaleEdit({
               { key: 'giftText', label: 'Hediye' },
               { key: 'priceText', label: 'Birim fiyat' },
             ] as const
-          ).map((f) => (
+          ).map(f => (
             <Field
               key={f.key}
               label={f.label}
               value={i[f.key]}
-              onChangeText={(v) =>
-                setItems((old) =>
+              onChangeText={v =>
+                setItems(old =>
                   old.map((x, j) => (j === index ? { ...x, [f.key]: v } : x)),
                 )
               }
@@ -1463,7 +1474,7 @@ export function SaleEdit({
           <Btn
             label="Kalemi kaldır"
             alt
-            onPress={() => setItems((old) => old.filter((_, j) => j !== index))}
+            onPress={() => setItems(old => old.filter((_, j) => j !== index))}
           />
         </Card>
       ))}
@@ -1527,19 +1538,19 @@ export function PairManage({
   const op = useRef(operationId());
   const options = d.current.rows
     .filter(
-      (r) =>
+      r =>
         r.isActive &&
         r.slot &&
         (r.usage === 'Boş' ||
           (r.tankId === pair.tankId && r.slot === (pair.sectionId || 'main'))),
     )
-    .map((r) => ({
+    .map(r => ({
       id: r.tankId + '|' + r.slot,
       name: r.code + ' · ' + r.roomName,
     }));
   const fish = d.fish.rows
-    .filter((f) => f.id)
-    .map((f) => ({ id: f.id!, name: f.name }));
+    .filter(f => f.id)
+    .map(f => ({ id: f.id!, name: f.name }));
   const replacing = reason === 'male_replaced' || reason === 'female_replaced';
   async function save() {
     if (lock.current) return;
@@ -1660,7 +1671,7 @@ export function PairManage({
               }
             }}
           />
-          {history?.map((h) => (
+          {history?.map(h => (
             <Card key={h.id}>
               <Text style={ui.label}>
                 {h.date} · {h.type}
@@ -1669,8 +1680,8 @@ export function PairManage({
             </Card>
           ))}
           {d.batches.rows
-            .filter((b) => b.pairId === pair.id || b.sourcePairId === pair.id)
-            .map((b) => (
+            .filter(b => b.pairId === pair.id || b.sourcePairId === pair.id)
+            .map(b => (
               <Card key={b.id}>
                 <Text style={ui.label}>
                   {b.eggCollectedOn} · {b.fishTypeName}
@@ -1709,7 +1720,7 @@ export function PairManage({
                   { id: 'male_replaced', name: 'Erkek değişimi' },
                   { id: 'female_replaced', name: 'Dişi değişimi' },
                 ]}
-                onChange={(v) => setReason(v as PairEndReason)}
+                onChange={v => setReason(v as PairEndReason)}
               />
               {replacing && (
                 <>

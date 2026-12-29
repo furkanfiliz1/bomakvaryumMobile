@@ -5,7 +5,8 @@ import {
   useLocalSearchParams,
   useRouter,
 } from 'expo-router';
-import { DataProvider } from '../../../../src/v2/mobile/data';
+import { TankDetail } from '../../../../src/v2/mobile/InventoryScreens';
+import { DataProvider, useDataV2 } from '../../../../src/v2/mobile/data';
 import {
   SalesList,
   CollectionsList,
@@ -21,7 +22,7 @@ import { usePilot } from '../../features/session';
 export default function Records() {
   const router = useRouter();
   const focused = useIsFocused();
-  const { screen, stock, tank, section, operation, source, pair } =
+  const { screen, stock, tank, section, operation, source, pair, batch } =
     useLocalSearchParams<{
       screen?: string;
       stock?: string;
@@ -30,6 +31,7 @@ export default function Records() {
       operation?: string;
       source?: string;
       pair?: string;
+      batch?: string;
     }>();
   const { refresh, session } = usePilot();
   const refreshRef = useRef(refresh);
@@ -45,7 +47,13 @@ export default function Records() {
             stockId={stock}
             tankId={tank}
             sectionId={section}
-            initialAction={operation === 'count' ? 'count' : undefined}
+            initialAction={
+              operation === 'count' ||
+              operation === 'move' ||
+              operation === 'pair'
+                ? operation
+                : undefined
+            }
             fromPlacement={source === 'placement'}
           />
         );
@@ -77,7 +85,28 @@ export default function Records() {
           />
         );
       case 'fry':
-        return <FryList />;
+        return (
+          <FryList
+            key={batch || 'all'}
+            batchId={batch}
+            initial={
+              operation === 'transfer' || operation === 'check'
+                ? operation
+                : undefined
+            }
+            onShortcutClose={
+              source === 'placement'
+                ? () =>
+                    router.navigate({
+                      pathname: '/placement',
+                      params: { tank, section },
+                    })
+                : undefined
+            }
+          />
+        );
+      case 'tank-detail':
+        return <TankDetailShortcut tank={tank} section={section} />;
       case 'tasks':
         return <TasksList />;
       case 'customers':
@@ -101,5 +130,42 @@ export default function Records() {
     <DataProvider key={session.user.uid}>
       <Fragment key={screen}>{content}</Fragment>
     </DataProvider>
+  );
+}
+
+function TankDetailShortcut({
+  tank,
+  section,
+}: {
+  tank?: string;
+  section?: string;
+}) {
+  const d = useDataV2(),
+    router = useRouter();
+  const row = d.current.rows.find(
+    (r) => r.tankId === tank && r.slot === section,
+  );
+  const close = () =>
+    router.navigate({ pathname: '/placement', params: { tank, section } });
+  if (!d.ready || !row)
+    return (
+      <Page>
+        <Notice>{d.error || 'Akvaryum yükleniyor…'}</Notice>
+      </Page>
+    );
+  return (
+    <TankDetail
+      row={row}
+      onClose={close}
+      addToCart={() => {
+        throw Error('Satış sepetini açın.');
+      }}
+      onSellStock={(stock) =>
+        router.navigate({
+          pathname: '/records',
+          params: { screen: 'sales', stock: stock.id },
+        })
+      }
+    />
   );
 }

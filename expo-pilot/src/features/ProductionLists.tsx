@@ -1,3 +1,4 @@
+import { returnColonyPair } from '../../../src/v2/services/stockMovementService';
 import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -40,6 +41,11 @@ export function PairsList({
 }: { spawnId?: string; onShortcutClose?: () => void } = {}) {
   const d = useDataV2();
   const [form, setForm] = useState(false);
+  const [returnPair, setReturnPair] = useState<BreedingPair>();
+  const [returnError, setReturnError] = useState('');
+  const [returnBusy, setReturnBusy] = useState(false);
+  const returnLock = useRef(false),
+    returnOp = useRef('');
   const [selected, setSelected] = useState<BreedingPair>();
   const [editing, setEditing] = useState<BreedingPair>();
   const [spawn, setSpawn] = useState<BreedingPair>();
@@ -168,6 +174,19 @@ export function PairsList({
           >
             Çift işlemleri
           </Button>
+          {selected.isActive && selected.sourceColonyStockId && (
+            <Button
+              outline
+              onPress={() => {
+                setReturnPair(selected);
+                setSelected(undefined);
+                setReturnError('');
+                returnOp.current = operationId();
+              }}
+            >
+              Koloniye geri aktar
+            </Button>
+          )}
           <RemoveAction
             label="Çifti sil"
             message="Çift silinecek. Yumurta veya eşleşme geçmişi olan kayıtlar korunur."
@@ -177,6 +196,43 @@ export function PairsList({
             }}
             onRemoved={() => setSelected(undefined)}
           />
+        </Dialog>
+      )}
+      {returnPair && (
+        <Dialog
+          title="Koloniye geri aktar"
+          onClose={() => setReturnPair(undefined)}
+          busy={returnBusy}
+        >
+          <Notice warning>
+            İki eş kaynak koloniye geri aktarılacak, eşleşme kapanacak. Yavru ve
+            yumurta geçmişi korunur.
+          </Notice>
+          {!!returnError && <Notice warning>{returnError}</Notice>}
+          <Button
+            disabled={returnBusy}
+            onPress={async () => {
+              if (returnLock.current) return;
+              returnLock.current = true;
+              setReturnBusy(true);
+              setReturnError('');
+              try {
+                await returnColonyPair(
+                  returnPair.id,
+                  returnOp.current,
+                  calendarDay(new Date()),
+                );
+                setReturnPair(undefined);
+              } catch (e) {
+                setReturnError(errorMessage(e));
+              } finally {
+                returnLock.current = false;
+                setReturnBusy(false);
+              }
+            }}
+          >
+            Geri aktar
+          </Button>
         </Dialog>
       )}
       {form && <PairForm onClose={() => setForm(false)} />}
@@ -207,12 +263,30 @@ const stages = [
   { id: 'closed', name: 'Kapalı' },
 ];
 
-export function FryList() {
+export function FryList({
+  batchId,
+  initial,
+  onShortcutClose,
+}: {
+  batchId?: string;
+  initial?: 'transfer' | 'check';
+  onShortcutClose?: () => void;
+} = {}) {
   const d = useDataV2();
   const [intake, setIntake] = useState(false);
   const [selected, setSelected] = useState<FryBatch>();
   const [editing, setEditing] = useState<FryBatch>();
   const [history, setHistory] = useState<FryBatch>();
+  const [shortcut, setShortcut] = useState(batchId);
+  const shortcutBatch = d.batches.rows.find(
+    (b) => b.id === shortcut && b.stage !== 'closed',
+  );
+  useEffect(() => {
+    if (d.ready && shortcut) {
+      setShortcut(undefined);
+      if (shortcutBatch) setEditing(shortcutBatch);
+    }
+  }, [d.ready, shortcut, shortcutBatch]);
   const rows = [...d.batches.rows]
     .sort((a, b) =>
       (b.eggCollectedOn || '').localeCompare(a.eggCollectedOn || ''),
@@ -352,7 +426,14 @@ export function FryList() {
         </Dialog>
       )}
       {editing && (
-        <FryForm batch={editing} onClose={() => setEditing(undefined)} />
+        <FryForm
+          batch={editing}
+          initial={editing.id === batchId ? initial : undefined}
+          onClose={() => {
+            setEditing(undefined);
+            if (editing.id === batchId) onShortcutClose?.();
+          }}
+        />
       )}
       {history && (
         <FryHistory batch={history} onClose={() => setHistory(undefined)} />

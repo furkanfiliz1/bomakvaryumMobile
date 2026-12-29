@@ -87,3 +87,9 @@ iOS gerçek cihaz ve selectbox regresyonu ayrı test edilecek. Android debug dı
 - Yerleşimde set odağı, sayım turu, yürüyüş sınırları ve bölüm bazlı yumurta fayansı bulunur. Taslakta kat, alan, kapı, set, raf ve tank eklenir. Set konumu ve açısı düzenlenebilir. Set gruplama ve bölme işlemleri yayındaki plana uygulanır. Mobil taslak kimliği Firebase Auth UID olduğu için web taslağı ayrı kalır.
 - Çiftsiz yavru girişi, birleştirme, geçmiş ve ölçüm düzeltmesi, çoklu stok dağıtımı ve satışa yeni kalem ekleme desteklenir. Rapor paylaşımı filtrelenmiş satırları CSV metni olarak paylaşım paneline verir.
 - Fiziksel cihaz, tam native derleme, gerçek zamanlı 3D motoru, webdeki tüm kroki araçları, dosya olarak dışa aktarım ve hesap yönetimi eşitliği açık.
+
+## 29 Aralık · Web ile ortak stok işlemleri
+- Yerleşimde tank/bölüm seçimi doğrudan balık girişine değil bağlama uygun işlem menüsüne açılır. Stok ve yavru taşıma formlarında kat/oda/set/önden tank ve bölüm seçimi, liste alternatifiyle birlikte çalışır.
+- Stok girişinde giriş şekli, kategori/tür, boy, sayım şekli ve adet/fiyat sıralanır; sayılmamış stoka adet zorunluluğu yoktur. Birden çok grup ve sonraki tanka geçme desteklenir.
+- Koloniden bilinen adetli iki balığı ayırıp deneme/üretim çifti oluşturma ve kaynak koloniye uygun çift iadesi işlem geçmişiyle birlikte atomik servisler üzerinden uygulanır. Eski çiftler ve tek eş gibi senaryolar ayrıca ele alınmalıdır.
+- Yerel regresyon: 97/97, Expo TypeScript ve web export başarılı. Fiziksel iOS/Android cihaz ve Firebase entegrasyon kabul testi henüz yapılmadı.

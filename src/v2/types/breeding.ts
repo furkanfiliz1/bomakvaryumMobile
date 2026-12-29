@@ -2,7 +2,12 @@ import { Timestamp } from 'firebase/firestore';
 
 export type CountKind = 'unknown' | 'estimated' | 'exact';
 export type FryStage = 'eggs' | 'growing' | 'ready' | 'closed';
-export type PairEndReason = 'male_replaced' | 'female_replaced' | 'death' | 'sold' | 'retired';
+export type PairEndReason =
+  | 'male_replaced'
+  | 'female_replaced'
+  | 'death'
+  | 'sold'
+  | 'retired';
 export interface PairLifecycleEvent {
   id: string;
   pairId: string;
@@ -32,6 +37,8 @@ export interface GrowoutCheckpoint extends FryCheckpoint {
 }
 export interface BreedingPair {
   id: string;
+  sourceColonyStockId?: string;
+  sourceColonyUnitCost?: number;
   pairCode: string;
   maleFishId: string;
   maleFishName: string;
@@ -132,5 +139,3 @@ export interface ProductionTaskState {
   note: string;
   updatedAt?: Timestamp;
 }
-
-

@@ -1,3 +1,5 @@
+import { ColonyPairForm } from './ColonyPairForm';
+import { VisualTarget } from './VisualTarget';
 import { FryForm, SpawnForm } from './BusinessScreens';
 import type { BreedingPair, FryBatch } from '../types/breeding';
 import { Alert } from 'react-native';
@@ -321,6 +323,12 @@ export function StockForm({
                 />
               ))}
           </View>
+          <VisualTarget
+            options={targets}
+            value={target}
+            onChange={setTarget}
+            source={row.tankId + '|' + row.slot}
+          />
           <Choice
             label="Hedef bölüm"
             value={target}
@@ -462,11 +470,13 @@ export function TankDetail({
   onClose,
   addToCart,
   initialEntry = false,
+  onSellStock,
 }: {
   row: TankListRow;
   onClose: () => void;
   addToCart: AddToCart;
   initialEntry?: boolean;
+  onSellStock?: (stock: TankStock) => void;
 }) {
   const { current, pairs, batches, ready } = useDataV2();
   const live = current.rows.find(
@@ -476,6 +486,7 @@ export function TankDetail({
   const stocks =
     tank && row.slot ? stocksInSection(current.stocks, tank, row.slot) : [];
   const [spawn, setSpawn] = useState<BreedingPair>();
+  const [pairSource, setPairSource] = useState<TankStock>();
   const [fryAction, setFryAction] = useState<{
     batch: FryBatch;
     initial: 'check' | 'transfer';
@@ -497,6 +508,13 @@ export function TankDetail({
       <Dialog title={row.code} onClose={onClose}>
         <Text style={ui.error}>Bölüm artık güncel planda bulunmuyor.</Text>
       </Dialog>
+    );
+  if (pairSource)
+    return (
+      <ColonyPairForm
+        stock={pairSource}
+        onClose={() => setPairSource(undefined)}
+      />
     );
   if (spawn)
     return <SpawnForm pair={spawn} onClose={() => setSpawn(undefined)} />;
@@ -675,12 +693,19 @@ export function TankDetail({
               disabled={!!s.unknown || !s.quantity}
               onPress={() => setAction({ action: 'move', stock: s })}
             />
+            {s.colony && !s.unknown && s.quantity >= 2 && (
+              <Btn alt label="Çift ayır" onPress={() => setPairSource(s)} />
+            )}
             <Btn
               label="Sat"
               disabled={
                 !!s.unknown || !s.quantity || stockPurpose(s) === 'breeding'
               }
-              onPress={() => setAction({ action: 'sell', stock: s })}
+              onPress={() =>
+                onSellStock
+                  ? onSellStock(s)
+                  : setAction({ action: 'sell', stock: s })
+              }
             />
           </View>
         </Card>

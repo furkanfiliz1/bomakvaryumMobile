@@ -10,10 +10,22 @@
       "react-native-safe-area-context": [
         "./node_modules/react-native-safe-area-context"
       ],
-      "react": ["./node_modules/@types/react/index.d.ts"],
-      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"],
-      "firebase/*": ["./node_modules/firebase/*"]
+      "react": [
+        "./node_modules/@types/react/index.d.ts"
+      ],
+      "react/jsx-runtime": [
+        "./node_modules/@types/react/jsx-runtime.d.ts"
+      ],
+      "firebase/*": [
+        "./node_modules/firebase/*"
+      ],
+      "react-native-svg": [
+        "./node_modules/react-native-svg"
+      ]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx"
+  ]
 }
