@@ -9,7 +9,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Choice, Panel } from '../../components/choice';
+import { Panel } from '../../components/choice';
+import {
+  initialTankFilters,
+  TankFilters,
+  tankStatusOptions,
+} from '../../features/TankFilters';
 import {
   Button,
   Card,
@@ -21,10 +26,13 @@ import {
   Segments,
   styles,
 } from '../../components/ui';
+import { TankAnalysis, type TankDrilldown } from '../../features/TankAnalysis';
 import { usePilot } from '../../features/session';
 import { resolveSection } from '../../../../src/v2/utils/partitions';
 import {
   matchesTankSearch,
+  physicalOccupancy,
+  physicalTankRows,
   roomTankAnalysis,
   rowsForTankScope,
   sectionOccupancy,
@@ -37,75 +45,16 @@ const filters = [
   { value: 'all', label: 'Tümü' },
   { value: 'empty', label: 'Boş' },
   { value: 'full', label: 'Dolu' },
-  { value: 'review', label: 'Kontrol' },
 ] as const;
-
-const labels = {
-  full: 'Dolu',
-  partial: 'Kısmi dolu',
-  empty: 'Boş',
-  uncertain: 'Belirsiz',
-  inactive: 'Kapalı',
-  missing: 'Eksik kayıt',
-};
-const barColors = {
-  full: '#087c65',
-  partial: '#449cbe',
-  empty: '#d5e5ed',
-  uncertain: '#bf791e',
-  inactive: '#8496a1',
-  missing: '#ba5546',
-};
-type Room = ReturnType<typeof roomTankAnalysis>[number];
-
-function RoomCard({ room }: { room: Room }) {
-  const series = (Object.keys(labels) as (keyof typeof labels)[]).filter(
-    (key) => room[key] > 0,
-  );
-  return (
-    <Card>
-      <Text style={styles.label}>{room.name}</Text>
-      <Text style={styles.muted}>
-        {[room.floor, room.physical + ' tank', room.sections + ' bölüm']
-          .filter(Boolean)
-          .join(' · ')}
-      </Text>
-      <View accessibilityLabel="Fiziksel tank doluluğu" style={local.bar}>
-        {series.map((key) => (
-          <View
-            key={key}
-            style={{ flex: room[key], backgroundColor: barColors[key] }}
-          />
-        ))}
-      </View>
-      <View style={local.legend}>
-        {series.map((key) => (
-          <View key={key} style={local.legendItem}>
-            <View style={[local.dot, { backgroundColor: barColors[key] }]} />
-            <Text style={styles.muted}>
-              {labels[key]} {room[key]}
-            </Text>
-          </View>
-        ))}
-      </View>
-      <Text style={styles.muted}>
-        Bölüm · {room.occupiedSections} dolu · {room.emptySections} boş
-        {room.uncertainSections
-          ? ' · ' + room.uncertainSections + ' belirsiz'
-          : ''}
-        {room.inactiveSections ? ' · ' + room.inactiveSections + ' kapalı' : ''}
-      </Text>
-    </Card>
-  );
-}
 
 export default function Tanks() {
   const { data, dataError, refresh } = usePilot();
   const [mode, setMode] = useState<'list' | 'analysis'>('list');
   const [search, setSearch] = useState('');
-  const [roomId, setRoom] = useState('all');
-  const [filter, setFilter] =
-    useState<(typeof filters)[number]['value']>('all');
+  const [filterValues, setFilterValues] = useState(initialTankFilters);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const { floorId, roomId, status: filter } = filterValues;
+  const [drilldown, setDrilldown] = useState<TankDrilldown>();
   const [selected, setSelected] = useState<TankListRow>();
   if (dataError)
     return (
@@ -134,31 +83,76 @@ export default function Tanks() {
   );
   const summary = tankListSummary(rows, data.published);
   const rooms = roomTankAnalysis(rows, data.published);
-  const options = [
-    { id: 'all', name: 'Tüm odalar' },
-    ...data.published.plan.rooms
-      .filter((room) => room.kind === 'room')
-      .map((room) => ({
-        id: room.id,
-        name: room.name,
-        detail: data.published?.plan.floors.find(
-          (floor) => floor.id === room.floorId,
-        )?.name,
-      })),
-  ];
-  const matching = rows.filter((row) => {
-    const status = sectionOccupancy(row);
-    const statusMatches =
-      filter === 'all' ||
-      status === filter ||
-      (filter === 'review' &&
-        (status === 'uncertain' || status === 'inactive'));
+  const { floors, rooms: planRooms } = data.published.plan;
+  const roomById = new Map(planRooms.map((room) => [room.id, room]));
+  const floorName = floors.find((floor) => floor.id === floorId)?.name;
+  const roomName =
+    roomId === '' ? 'Oda belirtilmemiş' : roomById.get(roomId)?.name;
+  const detailedStatus = filter === 'uncertain' || filter === 'inactive';
+  const filterCount =
+    Number(floorId !== 'all') +
+    Number(roomId !== 'all') +
+    Number(mode === 'list' && detailedStatus);
+  const filterContext = [
+    drilldown?.view === 'physical' &&
+      mode === 'list' &&
+      (drilldown.status === 'partial'
+        ? 'Kısmen dolu tanklar'
+        : 'Tamamen boş tanklar'),
+    floorName,
+    roomName,
+    mode === 'list' &&
+      detailedStatus &&
+      tankStatusOptions.find((option) => option.id === filter)?.name,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const matchesLocation = (id?: string) =>
+    (floorId === 'all' || roomById.get(id || '')?.floorId === floorId) &&
+    (roomId === 'all' || (id || '') === roomId);
+  const physicalView = drilldown?.view === 'physical';
+  const sourceRows = physicalView ? physicalTankRows(rows) : rows;
+  const matching = sourceRows.filter((row) => {
+    const status = physicalView
+      ? physicalOccupancy(row.physicalSections || [row])
+      : sectionOccupancy(row);
+    const matchesStatus =
+      drilldown?.view === 'physical'
+        ? status === drilldown.status
+        : filter === 'all' || status === filter;
     return (
-      (roomId === 'all' || row.roomId === roomId) &&
-      statusMatches &&
+      matchesLocation(row.roomId) &&
+      matchesStatus &&
       matchesTankSearch(row, search)
     );
   });
+  function openDrilldown(item: TankDrilldown) {
+    setSearch('');
+    setFilterValues({
+      ...initialTankFilters,
+      roomId: item.roomId,
+      status: item.view === 'sections' ? 'empty' : 'all',
+    });
+    setDrilldown(item);
+    setMode('list');
+  }
+  const filterButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        filterCount
+          ? 'Detaylı filtre · ' + filterCount + ' aktif'
+          : 'Detaylı filtre'
+      }
+      onPress={() => setFilterOpen(true)}
+      style={[local.filterButton, filterCount > 0 && local.filterActive]}
+    >
+      <Feather name="sliders" size={15} color={color.teal} />
+      <Text style={local.filterText}>
+        {filterCount ? 'Filtre ' + filterCount : 'Filtre'}
+      </Text>
+    </Pressable>
+  );
   const header = (
     <View style={local.top}>
       <View style={local.titleRow}>
@@ -178,7 +172,7 @@ export default function Tanks() {
           style={local.chart}
         >
           <Feather
-            name={mode === 'list' ? 'bar-chart-2' : 'list'}
+            name={mode === 'list' ? 'pie-chart' : 'list'}
             size={20}
             color={color.teal}
           />
@@ -187,12 +181,6 @@ export default function Tanks() {
       {summary.missing > 0 && (
         <Notice warning>{summary.missing} tankın envanter kaydı eksik.</Notice>
       )}
-      <Choice
-        label="Oda seç"
-        options={options}
-        value={roomId}
-        onChange={setRoom}
-      />
       {mode === 'list' && (
         <>
           <View style={local.search}>
@@ -207,20 +195,37 @@ export default function Tanks() {
               style={local.input}
             />
           </View>
-          <Segments
-            options={filters}
-            value={filter}
-            onChange={setFilter}
-            label="Tank durumu"
-          />
-          <Text style={styles.muted}>{number(matching.length)} bölüm</Text>
+          <View style={local.filters}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Segments
+                options={filters}
+                value={detailedStatus || physicalView ? undefined : filter}
+                onChange={(status) => {
+                  setDrilldown(undefined);
+                  setFilterValues((previous) => ({ ...previous, status }));
+                }}
+                label="Tank durumu"
+              />
+            </View>
+            {filterButton}
+          </View>
+          <Text style={styles.muted} numberOfLines={1}>
+            {number(matching.length)} {physicalView ? 'fiziksel tank' : 'bölüm'}
+            {filterContext ? ' · ' + filterContext : ''}
+          </Text>
         </>
+      )}
+      {mode === 'analysis' && (
+        <View style={local.filters}>
+          <Text style={[styles.muted, { flex: 1 }]} numberOfLines={1}>
+            {filterContext || 'Tüm odalar'}
+          </Text>
+          {filterButton}
+        </View>
       )}
     </View>
   );
-  const activeRoomStats = rooms.filter(
-    (room) => roomId === 'all' || room.id === roomId,
-  );
+  const activeRoomStats = rooms.filter((room) => matchesLocation(room.id));
   const selectedTank =
     selected && data.tanks.find((tank) => tank.id === selected.tankId);
   const selectedStocks =
@@ -228,8 +233,10 @@ export default function Tanks() {
       ? data.stocks.filter(
           (stock) =>
             stock.tankId === selected.tankId &&
-            resolveSection(selectedTank, stock.sectionId)?.id ===
-              selected.slot &&
+            (selected.physicalSections || [selected]).some(
+              (part) =>
+                resolveSection(selectedTank, stock.sectionId)?.id === part.slot,
+            ) &&
             (stock.unknown || stock.quantity > 0),
         )
       : [];
@@ -247,11 +254,24 @@ export default function Tanks() {
           ListEmptyComponent={<Notice>Eşleşen tank veya bölüm yok.</Notice>}
           ItemSeparatorComponent={() => <View style={local.separator} />}
           renderItem={({ item }) => {
-            const status = sectionOccupancy(item);
+            const status = physicalView
+              ? physicalOccupancy(item.physicalSections || [item])
+              : sectionOccupancy(item);
+            const usage =
+              status === 'inactive'
+                ? 'Kapalı'
+                : physicalView
+                  ? {
+                      empty: 'Tamamen boş',
+                      partial: 'Kısmen dolu',
+                      full: 'Tam dolu',
+                      uncertain: 'Kontrol gerekli',
+                    }[status]
+                  : item.usage;
             return (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={item.code + ' · ' + item.usage}
+                accessibilityLabel={item.code + ' · ' + usage}
                 onPress={() => setSelected(item)}
                 style={local.row}
               >
@@ -262,14 +282,9 @@ export default function Tanks() {
                   <Text style={styles.label} numberOfLines={1}>
                     {item.code}
                   </Text>
-                  <Text style={styles.muted} numberOfLines={1}>
-                    {[item.roomName, item.rackName]
-                      .filter(Boolean)
-                      .join(' · ') || 'Yerleşim'}
-                  </Text>
                 </View>
                 <Text style={[local.badge, status === 'full' && local.full]}>
-                  {status === 'inactive' ? 'Kapalı' : item.usage}
+                  {usage}
                 </Text>
                 <Feather name="chevron-right" size={14} color={color.muted} />
               </Pressable>
@@ -279,15 +294,26 @@ export default function Tanks() {
       ) : (
         <ScrollView contentContainerStyle={local.body}>
           {header}
-          <View style={{ gap: 10 }}>
-            {activeRoomStats.map((room) => (
-              <RoomCard key={room.id} room={room} />
-            ))}
-            {!activeRoomStats.length && (
-              <Notice>Bu odada tank kaydı yok.</Notice>
-            )}
-          </View>
+          {activeRoomStats.length > 0 ? (
+            <TankAnalysis rooms={activeRoomStats} onDrilldown={openDrilldown} />
+          ) : (
+            <Notice>Bu odada tank kaydı yok.</Notice>
+          )}
         </ScrollView>
+      )}
+      {filterOpen && (
+        <TankFilters
+          value={filterValues}
+          floors={floors}
+          rooms={planRooms}
+          showStatus={mode === 'list'}
+          onClose={() => setFilterOpen(false)}
+          onApply={(value) => {
+            if (mode === 'list') setDrilldown(undefined);
+            setFilterValues(value);
+            setFilterOpen(false);
+          }}
+        />
       )}
       {selected && (
         <Panel title={selected.code} onClose={() => setSelected(undefined)}>
@@ -331,10 +357,25 @@ const local = StyleSheet.create({
   },
   top: { paddingVertical: 12, gap: 10 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filters: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  filterButton: {
+    flexDirection: 'row',
+    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 9,
+    borderRadius: 9,
+    backgroundColor: color.white,
+    borderColor: color.edge,
+    borderWidth: 1,
+  },
+  filterActive: { backgroundColor: color.pale, borderColor: '#b1d5e6' },
+  filterText: { color: color.teal, fontWeight: '700', fontSize: 13 },
   chart: {
     width: 44,
     height: 44,
-    borderRadius: 9,
+    borderRadius: 22,
     backgroundColor: color.white,
     borderWidth: 1,
     borderColor: color.edge,
@@ -353,7 +394,7 @@ const local = StyleSheet.create({
   },
   input: { flex: 1, minHeight: 44, fontSize: 16, color: color.ink },
   row: {
-    minHeight: 57,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -380,16 +421,6 @@ const local = StyleSheet.create({
   },
   full: { backgroundColor: '#e9f6f0', color: '#087c65' },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: color.edge },
-  bar: {
-    flexDirection: 'row',
-    height: 10,
-    width: '100%',
-    borderRadius: 5,
-    overflow: 'hidden',
-  },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   detail: {
     flexDirection: 'row',
     justifyContent: 'space-between',

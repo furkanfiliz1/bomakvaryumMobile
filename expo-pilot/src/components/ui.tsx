@@ -148,7 +148,7 @@ export function Segments<T extends string>({
   label,
 }: {
   options: readonly { value: T; label: string }[];
-  value: T;
+  value?: T;
   onChange: (next: T) => void;
   label?: string;
 }) {
