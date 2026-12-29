@@ -15,14 +15,20 @@ export function StockOperations({
   stockId,
   tankId,
   sectionId,
+  initialAction,
+  fromPlacement,
 }: {
   stockId?: string;
   tankId?: string;
   sectionId?: string;
+  initialAction?: 'count';
+  fromPlacement?: boolean;
 }) {
   const d = useDataV2();
   const router = useRouter();
-  const [action, setAction] = useState<'count' | 'move' | 'purpose'>();
+  const [action, setAction] = useState<
+    'count' | 'move' | 'purpose' | undefined
+  >(initialAction);
   const [correct, setCorrect] = useState(false);
   const stock = d.current.stocks.find((item) => item.id === stockId);
   const tank = d.current.tanks.find(
@@ -34,7 +40,20 @@ export function StockOperations({
     (item) =>
       item.tankId === tank?.id && item.slot === section?.id && item.isActive,
   );
-  const close = () => router.navigate(stockId ? '/stock' : '/tanks');
+  const close = () =>
+    router.navigate(
+      fromPlacement
+        ? {
+            pathname: '/placement',
+            params: {
+              tank: stock?.tankId || tankId,
+              section: stock?.sectionId || sectionId,
+            },
+          }
+        : stockId
+          ? '/stock'
+          : '/tanks',
+    );
   if (!d.ready)
     return d.error ? (
       <Page>

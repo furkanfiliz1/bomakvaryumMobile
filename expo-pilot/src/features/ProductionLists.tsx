@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDataV2, operationId } from '../../../src/v2/mobile/data';
@@ -34,12 +34,24 @@ const tankAddress = (
   return tank ? locationName(tank, section) : 'Tank atanmamış';
 };
 
-export function PairsList() {
+export function PairsList({
+  spawnId,
+  onShortcutClose,
+}: { spawnId?: string; onShortcutClose?: () => void } = {}) {
   const d = useDataV2();
   const [form, setForm] = useState(false);
   const [selected, setSelected] = useState<BreedingPair>();
   const [editing, setEditing] = useState<BreedingPair>();
   const [spawn, setSpawn] = useState<BreedingPair>();
+  const [shortcut, setShortcut] = useState(spawnId);
+  const target = d.pairs.rows.find(
+    (item) => item.id === shortcut && item.isActive,
+  );
+  useEffect(() => {
+    if (!d.ready || !shortcut) return;
+    setShortcut(undefined);
+    if (target) setSpawn(target);
+  }, [d.ready, shortcut, target]);
   const rows = d.pairs.rows
     .map((p) => ({
       id: p.id,
@@ -88,6 +100,25 @@ export function PairsList() {
         ]}
         onAdd={d.ready && d.fish.ready ? () => setForm(true) : undefined}
         addLabel="Çift ekle"
+        rowActions={(id) => {
+          const pair = d.pairs.rows.find((item) => item.id === id);
+          if (!pair) return [];
+          const manage = {
+            label: pair.isActive ? 'Düzenle' : 'Geçmiş',
+            icon: pair.isActive ? ('edit-2' as const) : ('clock' as const),
+            onPress: () => setEditing(pair),
+          };
+          return pair.isActive && d.ready
+            ? [
+                {
+                  label: 'Yavru al',
+                  icon: 'plus-circle',
+                  onPress: () => setSpawn(pair),
+                },
+                manage,
+              ]
+            : [manage];
+        }}
         open={(id) => setSelected(d.pairs.rows.find((item) => item.id === id))}
         summary={(items) => (
           <SummaryLine
@@ -150,9 +181,21 @@ export function PairsList() {
       )}
       {form && <PairForm onClose={() => setForm(false)} />}
       {editing && (
-        <PairManage pair={editing} onClose={() => setEditing(undefined)} />
+        <PairManage
+          pair={editing}
+          initial="edit"
+          onClose={() => setEditing(undefined)}
+        />
       )}
-      {spawn && <SpawnForm pair={spawn} onClose={() => setSpawn(undefined)} />}
+      {spawn && (
+        <SpawnForm
+          pair={spawn}
+          onClose={() => {
+            setSpawn(undefined);
+            onShortcutClose?.();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -219,6 +262,31 @@ export function FryList() {
         ]}
         onAdd={d.ready && d.fish.ready ? () => setIntake(true) : undefined}
         addLabel="Çiftsiz yavru ekle"
+        rowActions={(id) => {
+          const batch = d.batches.rows.find((item) => item.id === id);
+          if (!batch) return [];
+          const past = {
+            label: 'Geçmiş',
+            icon: 'clock' as const,
+            onPress: () => setHistory(batch),
+          };
+          const actionable =
+            d.ready &&
+            (batch.stage !== 'closed' ||
+              batch.growoutCheckpoint ||
+              (batch.firstCheck?.outcome === 'swimming' &&
+                !batch.parentBatchId));
+          return actionable
+            ? [
+                {
+                  label: 'Parti işlemi',
+                  icon: 'edit-2',
+                  onPress: () => setEditing(batch),
+                },
+                past,
+              ]
+            : [past];
+        }}
         open={(id) =>
           setSelected(d.batches.rows.find((item) => item.id === id))
         }
@@ -373,6 +441,27 @@ export function TasksList() {
         }}
         loading={!ready}
         error={d.error || d.taskStates.error}
+        rowActions={(id) => {
+          const task = tasks.find((item) => item.id === id);
+          if (!task) return [];
+          return [
+            {
+              label: 'Kontrol',
+              icon: 'check-circle',
+              onPress: () => {
+                const batch = d.batches.rows.find(
+                  (row) => row.id === task.batchId,
+                );
+                if (batch) setCheck(batch);
+                else
+                  router.navigate({
+                    pathname: '/records',
+                    params: { screen: task.kind === 'check' ? 'fry' : 'pairs' },
+                  });
+              },
+            },
+          ];
+        }}
         open={(id) => {
           setId(id);
           setNote('');

@@ -2,7 +2,7 @@ import { DataProvider } from '../../../../src/v2/mobile/data';
 import { CashForm } from '../../../../src/v2/mobile/FinanceForms';
 import { cashService } from '../../../../src/v2/services/cashService';
 import type { CashTransaction } from '../../../../src/v2/types/cash';
-import { RemoveAction } from '../../components/RemoveAction';
+import { RemoveAction, useRowRemoval } from '../../components/RemoveAction';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
@@ -47,6 +47,7 @@ const time = (date: CalendarValue) =>
 
 export default function Cash() {
   const { data, dataError, refresh } = usePilot();
+  const removal = useRowRemoval();
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
   const [filters, setFilters] = useState<Record<string, string>>({});
@@ -190,6 +191,33 @@ export default function Cash() {
                 money(Math.abs(signedAmount(row)))
               }
               tone={amountTone(signedAmount(row))}
+              actions={
+                row.id && !row.expenseId && !row.paymentId
+                  ? [
+                      {
+                        label: 'Düzenle',
+                        icon: 'edit-2',
+                        onPress: () => {
+                          setEditing(row);
+                        },
+                      },
+                      {
+                        label: 'Sil',
+                        icon: 'trash-2',
+                        destructive: true,
+                        onPress: () =>
+                          removal.open({
+                            title: 'Kasa hareketini sil',
+                            message: 'Manuel kasa hareketi silinecek.',
+                            remove: async () => {
+                              await cashService.deleteTransaction(row.id!);
+                              refresh();
+                            },
+                          }),
+                      },
+                    ]
+                  : undefined
+              }
               onPress={() => setSelected(row.id)}
             />
           )}
@@ -213,6 +241,7 @@ export default function Cash() {
           onClose={() => setFilterOpen(false)}
         />
       )}
+      {removal.dialog}
       {detail && (
         <Panel
           title={detail.type === 'income' ? 'Kasa girişi' : 'Kasa çıkışı'}

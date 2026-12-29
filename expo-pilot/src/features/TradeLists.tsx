@@ -11,7 +11,7 @@ import {
 import { parseNumber, errorMessage } from '../../../src/v2/mobile/model';
 import { collectionService } from '../../../src/v2/services/collectionService';
 import { purchaseService } from '../../../src/v2/services/purchaseService';
-import { RemoveAction } from '../components/RemoveAction';
+import { RemoveAction, useRowRemoval } from '../components/RemoveAction';
 import { salesService } from '../../../src/v2/services/salesService';
 import type { Sale } from '../../../src/v2/types/sale';
 import type { Purchase } from '../../../src/v2/types/purchase';
@@ -105,6 +105,7 @@ export function SalesList({ initialStock }: { initialStock?: string }) {
   const [cartOpen, setCartOpen] = useState(!!initialStock);
   const [detail, setDetail] = useState<Sale>();
   const [edit, setEdit] = useState<Sale>();
+  const removal = useRowRemoval();
   const paid = totalsBy(
     d.payments.rows,
     (r) => r.saleId,
@@ -167,6 +168,30 @@ export function SalesList({ initialStock }: { initialStock?: string }) {
         onAdd={() => setCartOpen(true)}
         addLabel="Satış ekle"
         open={(id) => setDetail(d.sales.rows.find((sale) => sale.id === id))}
+        rowActions={(id) => {
+          const sale = d.sales.rows.find((row) => row.id === id);
+          if (
+            !sale ||
+            !d.payments.ready ||
+            d.payments.rows.some((row) => row.saleId === id)
+          )
+            return [];
+          return [
+            { label: 'Düzenle', icon: 'edit-2', onPress: () => setEdit(sale) },
+            {
+              label: 'İptal et',
+              icon: 'trash-2',
+              destructive: true,
+              onPress: () =>
+                removal.open({
+                  title: 'Satışı iptal et',
+                  message:
+                    sale.customerName + ' · Satışın stok etkisi geri alınacak.',
+                  remove: () => salesService.deleteSale(id),
+                }),
+            },
+          ];
+        }}
         summary={(items) => (
           <SummaryLine label="Satış tutarı" value={money(sum(items))} />
         )}
@@ -206,6 +231,7 @@ export function SalesList({ initialStock }: { initialStock?: string }) {
             )}
         </Dialog>
       )}
+      {removal.dialog}
       {edit && <SaleEdit sale={edit} onClose={() => setEdit(undefined)} />}
     </>
   );
@@ -512,6 +538,7 @@ export function CollectionsList() {
   const d = useDataV2();
   const [selected, setSelected] = useState<RecordRow>();
   const [newPayment, setNewPayment] = useState<Sale>();
+  const removal = useRowRemoval();
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -605,6 +632,37 @@ export function CollectionsList() {
         ]}
         loading={!d.sales.ready || !d.payments.ready}
         error={d.sales.error || d.payments.error}
+        rowActions={(id) => {
+          const sale = d.sales.rows.find((row) => 'sale:' + row.id === id);
+          if (sale)
+            return [
+              {
+                label: 'Tahsil et',
+                icon: 'plus-circle',
+                onPress: () => setNewPayment(sale),
+              },
+            ];
+          const payment = d.payments.rows.find(
+            (row) => 'payment:' + row.id === id,
+          );
+          return payment?.id
+            ? [
+                {
+                  label: 'İptal et',
+                  icon: 'trash-2',
+                  destructive: true,
+                  onPress: () =>
+                    removal.open({
+                      title: 'Tahsilatı iptal et',
+                      message:
+                        payment.customerName + ' · Bağlı ödeme geri alınacak.',
+                      remove: () =>
+                        collectionService.deleteCollection(payment.id!),
+                    }),
+                },
+              ]
+            : [];
+        }}
         open={(id) => {
           setSelected(rows.find((row) => row.id === id));
           setConfirm(false);
@@ -682,6 +740,7 @@ export function CollectionsList() {
           )}
         </Dialog>
       )}
+      {removal.dialog}
       {newPayment && (
         <PaymentForm
           sale={newPayment}
@@ -698,6 +757,7 @@ export function PurchasesList() {
   const [add, setAdd] = useState(false);
   const [selected, setSelected] = useState<Purchase>();
   const [edit, setEdit] = useState<Purchase>();
+  const removal = useRowRemoval();
   const [payment, setPayment] = useState<Purchase>();
   const paid = totalsBy(
     d.purchasePayments.rows,
@@ -766,6 +826,38 @@ export function PurchasesList() {
             : undefined
         }
         addLabel="Balık alışı ekle"
+        rowActions={(id) => {
+          const purchase = d.purchases.rows.find((row) => row.id === id);
+          if (!purchase || !d.purchasePayments.ready) return [];
+          const editable = (paid.get(id) || 0) <= 0.005;
+          const pay = {
+            label: 'Öde',
+            icon: 'credit-card' as const,
+            onPress: () => setPayment(purchase),
+          };
+          if (!editable) return remaining(purchase) > 0 ? [pay] : [];
+          const edit = {
+            label: 'Düzenle',
+            icon: 'edit-2' as const,
+            onPress: () => setEdit(purchase),
+          };
+          return remaining(purchase) > 0
+            ? [pay, edit]
+            : [
+                edit,
+                {
+                  label: 'İptal et',
+                  icon: 'trash-2',
+                  destructive: true,
+                  onPress: () =>
+                    removal.open({
+                      title: 'Alışı iptal et',
+                      message: 'Alışın stok etkisi geri alınacak.',
+                      remove: () => purchaseService.deletePurchase(id),
+                    }),
+                },
+              ];
+        }}
         open={(id) =>
           setSelected(d.purchases.rows.find((row) => row.id === id))
         }
@@ -773,6 +865,7 @@ export function PurchasesList() {
           <SummaryLine label="Alış toplamı" value={money(sum(items))} />
         )}
       />
+      {removal.dialog}
       {add && <PurchaseForm onClose={() => setAdd(false)} />}
       {selected && (
         <Dialog title={name(selected)} onClose={() => setSelected(undefined)}>

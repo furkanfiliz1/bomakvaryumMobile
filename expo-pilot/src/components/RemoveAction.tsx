@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Panel } from './choice';
 import { Button, Notice } from './ui';
 
 export function RemoveAction({
@@ -6,13 +7,15 @@ export function RemoveAction({
   message,
   remove,
   onRemoved,
+  onCancel,
 }: {
+  onCancel?: () => void;
   label?: string;
   message: string;
   remove: () => Promise<void>;
   onRemoved: () => void;
 }) {
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState(!!onCancel);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
@@ -49,6 +52,7 @@ export function RemoveAction({
           onPress={() => {
             setConfirm(false);
             setError('');
+            onCancel?.();
           }}
         >
           Vazgeç
@@ -56,4 +60,26 @@ export function RemoveAction({
       )}
     </>
   );
+}
+
+type Removal = {
+  title: string;
+  message: string;
+  remove: () => Promise<void>;
+};
+
+export function useRowRemoval() {
+  const [selected, setSelected] = useState<Removal>();
+  const close = () => setSelected(undefined);
+  const dialog = selected && (
+    <Panel title={selected.title} onClose={close}>
+      <RemoveAction
+        message={selected.message}
+        remove={selected.remove}
+        onRemoved={close}
+        onCancel={close}
+      />
+    </Panel>
+  );
+  return { open: setSelected, dialog };
 }

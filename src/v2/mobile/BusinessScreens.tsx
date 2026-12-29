@@ -1501,14 +1501,16 @@ export function SaleEdit({
 export function PairManage({
   pair,
   onClose,
+  initial = 'history',
 }: {
   pair: BreedingPair;
   onClose: () => void;
+  initial?: 'edit' | 'history';
 }) {
   const d = useDataV2();
   const [action, setAction] = useState<
     'edit' | 'trial' | 'confirm' | 'end' | 'history'
-  >('history');
+  >(pair.isActive ? initial : 'history');
   const [code, setCode] = useState(pair.pairCode);
   const [target, setTarget] = useState(
     pair.tankId ? pair.tankId + '|' + (pair.sectionId || 'main') : '',

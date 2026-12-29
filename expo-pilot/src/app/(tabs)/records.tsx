@@ -1,5 +1,10 @@
 import { Fragment, useCallback, useRef } from 'react';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  useFocusEffect,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
 import { DataProvider } from '../../../../src/v2/mobile/data';
 import {
   SalesList,
@@ -14,26 +19,34 @@ import { Notice, Page } from '../../components/ui';
 import { usePilot } from '../../features/session';
 
 export default function Records() {
-  const { screen, stock, tank, section } = useLocalSearchParams<{
-    screen?: string;
-    stock?: string;
-    tank?: string;
-    section?: string;
-  }>();
+  const router = useRouter();
+  const focused = useIsFocused();
+  const { screen, stock, tank, section, operation, source, pair } =
+    useLocalSearchParams<{
+      screen?: string;
+      stock?: string;
+      tank?: string;
+      section?: string;
+      operation?: string;
+      source?: string;
+      pair?: string;
+    }>();
   const { refresh, session } = usePilot();
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   useFocusEffect(useCallback(() => () => refreshRef.current(), []));
-  if (!session) return null;
+  if (!session || (screen === 'stock-operations' && !focused)) return null;
   const content = (() => {
     switch (screen) {
       case 'stock-operations':
         return (
           <StockOperations
-            key={(stock || tank || '') + ':' + (section || '')}
+            key={[stock || tank, section, operation, source].join(':')}
             stockId={stock}
             tankId={tank}
             sectionId={section}
+            initialAction={operation === 'count' ? 'count' : undefined}
+            fromPlacement={source === 'placement'}
           />
         );
       case 'sales':
@@ -48,7 +61,21 @@ export default function Records() {
       case 'purchases':
         return <PurchasesList />;
       case 'pairs':
-        return <PairsList />;
+        return (
+          <PairsList
+            key={pair || 'all'}
+            spawnId={pair}
+            onShortcutClose={
+              source === 'placement'
+                ? () =>
+                    router.navigate({
+                      pathname: '/placement',
+                      params: { tank, section },
+                    })
+                : undefined
+            }
+          />
+        );
       case 'fry':
         return <FryList />;
       case 'tasks':

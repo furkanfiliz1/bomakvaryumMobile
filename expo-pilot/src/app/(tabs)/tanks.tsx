@@ -231,6 +231,34 @@ export default function Tanks() {
                       ? 'positive'
                       : 'neutral'
                 }
+                actions={[
+                  {
+                    label: 'Planda aç',
+                    icon: 'map',
+                    onPress: () =>
+                      router.navigate({
+                        pathname: '/placement',
+                        params: { tank: item.tankId, section: item.slot },
+                      }),
+                  },
+                  ...(item.isActive && item.slot && !item.physicalSections
+                    ? [
+                        {
+                          label: 'Stok ekle',
+                          icon: 'plus' as const,
+                          onPress: () =>
+                            router.navigate({
+                              pathname: '/records',
+                              params: {
+                                screen: 'stock-operations',
+                                tank: item.tankId,
+                                section: item.slot!,
+                              },
+                            }),
+                        },
+                      ]
+                    : []),
+                ]}
                 onPress={() => setSelected(item)}
               />
             );

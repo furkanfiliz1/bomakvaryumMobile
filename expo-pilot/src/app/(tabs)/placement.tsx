@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Choice } from '../../components/choice';
 import {
@@ -12,6 +13,7 @@ import {
   styles,
 } from '../../components/ui';
 import { usePilot } from '../../features/session';
+import { FloorOverview, RackFront } from '../../features/PlacementViews';
 import { PlanCanvas } from '../../features/PlanCanvas';
 import {
   partitions,
@@ -19,21 +21,62 @@ import {
 } from '../../../../src/v2/utils/partitions';
 
 const views = [
-  { value: '2D', label: '2D plan' },
+  { value: 'floor', label: 'Kat planı' },
+  { value: '2D', label: '2D oda' },
+  { value: 'front', label: 'Önden' },
   { value: '3D', label: '3D önizleme' },
 ] as const;
 
 export default function PlacementScreen() {
   const { data, dataError } = usePilot();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ tank?: string; section?: string }>();
+  const opened = useRef('');
   const [floorId, setFloor] = useState('');
   const [roomId, setRoom] = useState('');
   const [rackId, setRack] = useState('');
   const [tankId, setTank] = useState('');
   const [partId, setPart] = useState('');
-  const [mode, setMode] = useState<'2D' | '3D'>('2D');
+  const [mode, setMode] = useState<(typeof views)[number]['value']>('2D');
+  const plan = data?.published?.plan;
+  const requestedTank = plan?.tanks.find((item) => item.id === params.tank);
+  const requestedRack = plan?.racks.find(
+    (item) => item.id === requestedTank?.rackId,
+  );
+  const requestedRoom = plan?.rooms.find(
+    (item) => item.id === requestedRack?.roomId,
+  );
+  const requestedKey = params.tank
+    ? params.tank + '/' + (params.section || '')
+    : '';
+  useEffect(() => {
+    if (!requestedKey) {
+      opened.current = '';
+      return;
+    }
+    if (
+      !requestedTank ||
+      !requestedRack ||
+      !requestedRoom ||
+      opened.current === requestedKey
+    )
+      return;
+    opened.current = requestedKey;
+    setFloor(requestedRoom.floorId);
+    setRoom(requestedRoom.id);
+    setRack(requestedRack.id);
+    setTank(requestedTank.id);
+    setPart(params.section || '');
+    setMode('front');
+  }, [
+    requestedKey,
+    requestedTank,
+    requestedRack,
+    requestedRoom,
+    params.section,
+  ]);
   if (dataError) return <Notice warning>{dataError}</Notice>;
   if (!data) return <Loading />;
-  const plan = data.published?.plan;
   if (!plan)
     return (
       <View style={{ padding: 16 }}>
@@ -45,6 +88,7 @@ export default function PlacementScreen() {
   const rooms = plan.rooms.filter(
     (item) => item.floorId === floor?.id && item.kind === 'room',
   );
+  const areas = plan.rooms.filter((item) => item.floorId === floor?.id);
   const room = rooms.find((item) => item.id === roomId) || rooms[0];
   const racks = plan.racks.filter((item) => item.roomId === room?.id);
   const rack = racks.find((item) => item.id === rackId);
@@ -54,6 +98,7 @@ export default function PlacementScreen() {
   const rackTanks = tanks.filter((item) => item.rackId === rack?.id);
   const tank = rackTanks.find((item) => item.id === tankId);
   const record = data.tanks.find((item) => item.id === tank?.id);
+  const frontRack = rack || racks[0];
   const parts = record ? partitions(record) : [];
   const part = parts.find((item) => item.id === partId) || parts[0];
   const locationMatches = (item: {
@@ -65,7 +110,9 @@ export default function PlacementScreen() {
     (!part ||
       (!!record &&
         resolveSection(record, item.sectionId || 'main')?.id === part.id));
-  const stocks = data.stocks.filter(locationMatches);
+  const stocks = data.stocks.filter(
+    (item) => locationMatches(item) && (item.unknown || item.quantity > 0),
+  );
   const eggs = data.batches.filter(
     (item) =>
       locationMatches(item) && item.stage === 'eggs' && !item.firstCheck,
@@ -73,6 +120,13 @@ export default function PlacementScreen() {
   const pairs = data.pairs.filter(
     (item) => locationMatches(item) && item.isActive,
   );
+  function openRoom(id: string) {
+    setRoom(id);
+    setRack('');
+    setTank('');
+    setPart('');
+    setMode((current) => (current === 'floor' ? '2D' : current));
+  }
   function openRack(id: string) {
     setRack(id);
     setTank(tanks.find((item) => item.rackId === id)?.id || '');
@@ -101,17 +155,14 @@ export default function PlacementScreen() {
               setRoom('');
               setRack('');
               setTank('');
+              setPart('');
             }}
           />
           <Choice
             label="Oda seç"
             options={rooms}
             value={room?.id}
-            onChange={(id) => {
-              setRoom(id);
-              setRack('');
-              setTank('');
-            }}
+            onChange={openRoom}
           />
         </View>
         <Segments
@@ -120,7 +171,45 @@ export default function PlacementScreen() {
           onChange={setMode}
           label="Yerleşim görünümü"
         />
-        {room ? (
+        {mode === 'floor' && floor ? (
+          <FloorOverview
+            floor={floor}
+            areas={areas}
+            roomId={room?.id}
+            onRoom={openRoom}
+          />
+        ) : mode === 'front' ? (
+          <>
+            <View style={local.row}>
+              <Choice
+                label="Önden görülecek set"
+                options={racks}
+                value={frontRack?.id}
+                onChange={openRack}
+              />
+            </View>
+            <RackFront
+              rack={frontRack}
+              tanks={tanks.filter((item) => item.rackId === frontRack?.id)}
+              selected={tank?.id}
+              onTank={openTank}
+              status={(id) => {
+                const stock = data.stocks.filter((item) => item.tankId === id);
+                if (
+                  stock.some((item) => item.unknown) ||
+                  data.batches.some(
+                    (item) => item.tankId === id && item.stage === 'eggs',
+                  )
+                )
+                  return 'warning';
+                return stock.some((item) => item.quantity > 0) ||
+                  data.pairs.some((item) => item.isActive && item.tankId === id)
+                  ? 'active'
+                  : 'empty';
+              }}
+            />
+          </>
+        ) : room && mode !== 'floor' ? (
           <PlanCanvas
             key={room.id}
             room={room}
@@ -128,6 +217,7 @@ export default function PlacementScreen() {
             tanks={tanks}
             mode={mode}
             selectedRack={rackId}
+            selectedTank={tankId}
             onRack={openRack}
             onTank={openTank}
             codeFor={(item) => item.name || item.prefix}
@@ -140,7 +230,7 @@ export default function PlacementScreen() {
           contentContainerStyle={{ paddingBottom: 10 }}
           keyboardShouldPersistTaps="handled"
         >
-          {!tank ? (
+          {mode === 'floor' || (mode === 'front' && !tank) ? null : !tank ? (
             <View style={local.row}>
               <Choice
                 label="Set seç"
@@ -199,20 +289,78 @@ export default function PlacementScreen() {
                     : eggs.length + ' fayans bekliyor'}
                 </Notice>
               )}
+              {record?.isActive && part && (
+                <View style={local.row}>
+                  <Button
+                    outline
+                    onPress={() =>
+                      router.navigate({
+                        pathname: '/records',
+                        params: {
+                          screen: 'stock-operations',
+                          tank: record.id,
+                          section: part.id,
+                          source: 'placement',
+                        },
+                      })
+                    }
+                  >
+                    Stok ekle
+                  </Button>
+                </View>
+              )}
               {pairs.map((pair) => (
-                <Text key={pair.id} style={styles.label}>
-                  {pair.maleFishName} / {pair.femaleFishName} · Damızlık çift
-                </Text>
+                <View key={pair.id} style={local.row}>
+                  <Text style={[styles.label, { flex: 1 }]}>
+                    {pair.maleFishName} / {pair.femaleFishName} · Damızlık çift
+                  </Text>
+                  <Button
+                    outline
+                    onPress={() =>
+                      router.navigate({
+                        pathname: '/records',
+                        params: {
+                          screen: 'pairs',
+                          pair: pair.id,
+                          source: 'placement',
+                          tank: tank.id,
+                          section: part?.id,
+                        },
+                      })
+                    }
+                  >
+                    Yavru al
+                  </Button>
+                </View>
               ))}
               {stocks.map((stock, index) => (
-                <Text key={stock.id || index} style={styles.label}>
-                  {stock.fishTypeName || 'Balık'} ·{' '}
-                  {stock.unknown
-                    ? 'Sayım gerekli'
-                    : (stock.estimated ? '≈ ' : '') +
-                      number(stock.quantity) +
-                      ' adet'}
-                </Text>
+                <View key={stock.id || index} style={local.row}>
+                  <Text style={[styles.label, { flex: 1 }]}>
+                    {stock.fishTypeName || 'Balık'} ·{' '}
+                    {stock.unknown
+                      ? 'Sayım gerekli'
+                      : (stock.estimated ? '≈ ' : '') +
+                        number(stock.quantity) +
+                        ' adet'}
+                  </Text>
+                  {stock.id && (
+                    <Button
+                      outline
+                      onPress={() =>
+                        router.navigate({
+                          pathname: '/records',
+                          params: {
+                            screen: 'stock-operations',
+                            stock: stock.id!,
+                            source: 'placement',
+                          },
+                        })
+                      }
+                    >
+                      Stok işlemi
+                    </Button>
+                  )}
+                </View>
               ))}
               {!stocks.length && !pairs.length && !eggs.length && (
                 <Text style={styles.muted}>Bu bölümde kayıt yok.</Text>

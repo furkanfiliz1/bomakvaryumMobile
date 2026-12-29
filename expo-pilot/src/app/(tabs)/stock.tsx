@@ -11,7 +11,7 @@ import {
   ListToolbar,
 } from '../../components/CompactList';
 import { ListFilters, allOption } from '../../components/ListFilters';
-import { Panel } from '../../components/choice';
+import { OptionList, Panel } from '../../components/choice';
 import {
   Button,
   Card,
@@ -57,6 +57,27 @@ export default function Stock() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [analysis, setAnalysis] = useState(false);
   const [selected, setSelected] = useState<string>();
+  const [picker, setPicker] = useState<{
+    stocks: TankStock[];
+    action: 'sell' | 'count' | 'manage';
+  }>();
+  function openStock(id: string, action: 'sell' | 'count' | 'manage') {
+    router.navigate({
+      pathname: '/records',
+      params:
+        action === 'sell'
+          ? { screen: 'sales', stock: id }
+          : {
+              screen: 'stock-operations',
+              stock: id,
+              operation: action === 'count' ? 'count' : '',
+            },
+    });
+  }
+  function runGroup(stocks: TankStock[], action: 'sell' | 'count' | 'manage') {
+    if (stocks.length === 1 && stocks[0].id) openStock(stocks[0].id, action);
+    else setPicker({ stocks, action });
+  }
   if (dataError)
     return (
       <Page>
@@ -238,6 +259,39 @@ export default function Stock() {
                     ? 'positive'
                     : undefined
               }
+              actions={[
+                ...(row.stocks.some(
+                  (item) => item.id && !item.unknown && item.quantity > 0,
+                )
+                  ? [
+                      {
+                        label: 'Sat',
+                        icon: 'shopping-cart' as const,
+                        onPress: () =>
+                          runGroup(
+                            row.stocks.filter(
+                              (item) =>
+                                item.id && !item.unknown && item.quantity > 0,
+                            ),
+                            'sell',
+                          ),
+                      },
+                    ]
+                  : []),
+                ...(row.stocks.some((item) => item.id)
+                  ? [
+                      {
+                        label: count === 'zero' ? 'İşlemler' : 'Sayım',
+                        icon: 'edit-2' as const,
+                        onPress: () =>
+                          runGroup(
+                            row.stocks.filter((item) => item.id),
+                            count === 'zero' ? 'manage' : 'count',
+                          ),
+                      },
+                    ]
+                  : []),
+              ]}
               onPress={() => setSelected(row.id)}
             />
           )}
@@ -269,6 +323,39 @@ export default function Stock() {
           }}
           onClose={() => setFilterOpen(false)}
         />
+      )}
+      {picker && (
+        <Panel title="Stok grubu seç" onClose={() => setPicker(undefined)}>
+          <OptionList
+            options={picker.stocks.map((item, index) => ({
+              id: item.id!,
+              name:
+                (item.fishTypeName || 'Balık') +
+                ' · ' +
+                (item.unknown
+                  ? 'Sayım gerekli'
+                  : number(item.quantity) + ' adet'),
+              detail: [
+                item.origin === 'purchase'
+                  ? 'Alış'
+                  : item.origin === 'own'
+                    ? 'Üretim'
+                    : undefined,
+                item.unitCost == null
+                  ? undefined
+                  : money(item.unitCost) + ' alış maliyeti',
+                'Grup ' + (index + 1),
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            }))}
+            onChange={(id) => {
+              const action = picker.action;
+              setPicker(undefined);
+              openStock(id, action);
+            }}
+          />
+        </Panel>
       )}
       {detail && (
         <Panel title={detail.name} onClose={() => setSelected(undefined)}>

@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 import { useDataV2 } from '../../../src/v2/mobile/data';
 import { CategoryForm } from '../../../src/v2/mobile/ManagementScreens';
+import { useRowRemoval } from '../components/RemoveAction';
 import { deleteRecords } from '../../../src/v2/services/deleteService';
 import { fishService } from '../../../src/services/fishService';
 import { grades, gradeLabel } from '../../../src/v2/utils/partitions';
@@ -94,6 +95,7 @@ export function CatalogLists({ kind }: { kind: CatalogKind }) {
 
 function ExpenseCategories() {
   const d = useDataV2();
+  const removal = useRowRemoval();
   const [selected, setSelected] = useState<
     (typeof d.categories.rows)[number] | null
   >();
@@ -120,10 +122,40 @@ function ExpenseCategories() {
         error={d.categories.error}
         onAdd={d.categories.ready ? () => setSelected(null) : undefined}
         addLabel="Gider kategorisi ekle"
+        rowActions={(id) => {
+          const row = d.categories.rows.find((item) => item.id === id);
+          return row
+            ? [
+                {
+                  label: 'Düzenle',
+                  icon: 'edit-2',
+                  onPress: () => setSelected(row),
+                },
+                {
+                  label: 'Sil',
+                  icon: 'trash-2',
+                  destructive: true,
+                  onPress: () =>
+                    removal.open({
+                      title: row.name,
+                      message:
+                        'Gider kategorisi silinecek. Kullanılan kategoriler korunur.',
+                      remove: async () => {
+                        const failed = await deleteRecords('expenseCategory', [
+                          id,
+                        ]);
+                        if (failed.has(id)) throw Error(failed.get(id));
+                      },
+                    }),
+                },
+              ]
+            : [];
+        }}
         open={(id) =>
           setSelected(d.categories.rows.find((row) => row.id === id))
         }
       />
+      {removal.dialog}
       {selected !== undefined && (
         <CategoryForm item={selected} onClose={() => setSelected(undefined)} />
       )}
@@ -133,6 +165,7 @@ function ExpenseCategories() {
 
 function EditableCatalog({ kind }: { kind: Editable }) {
   const d = useDataV2();
+  const removal = useRowRemoval();
   const categories = d.fishCategories;
   const [selected, setSelected] = useState<Row | null>();
   const meta = config[kind];
@@ -212,8 +245,38 @@ function EditableCatalog({ kind }: { kind: Editable }) {
             : undefined
         }
         addLabel={meta.name + ' ekle'}
+        rowActions={(id) => {
+          const row = rows.find((item) => item.id === id);
+          return row
+            ? [
+                {
+                  label: 'Düzenle',
+                  icon: 'edit-2',
+                  onPress: () => setSelected(row),
+                },
+                {
+                  label: 'Sil',
+                  icon: 'trash-2',
+                  destructive: true,
+                  onPress: () =>
+                    removal.open({
+                      title: row.name,
+                      message:
+                        'Kayıt silinecek. Başka işlemlere bağlı kayıtlar korunur.',
+                      remove: async () => {
+                        const failed = await deleteRecords(meta.deleteKind, [
+                          id,
+                        ]);
+                        if (failed.has(id)) throw Error(failed.get(id));
+                      },
+                    }),
+                },
+              ]
+            : [];
+        }}
         open={(id) => setSelected(rows.find((row) => row.id === id))}
       />
+      {removal.dialog}
       {selected !== undefined && (
         <CatalogForm
           kind={kind}

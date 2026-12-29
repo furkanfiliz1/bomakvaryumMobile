@@ -35,6 +35,7 @@ export function PlanCanvas({
   racks,
   tanks,
   selectedRack,
+  selectedTank,
   onRack,
   onTank,
   mode,
@@ -44,6 +45,7 @@ export function PlanCanvas({
   racks: Rack[];
   tanks: Placement[];
   selectedRack?: string;
+  selectedTank?: string;
   onRack: (id: string) => void;
   onTank: (id: string) => void;
   mode: '2D' | '3D';
@@ -51,7 +53,45 @@ export function PlanCanvas({
 }) {
   const [viewport, setViewport] = useState(home);
   const [width, setWidth] = useState(320);
-  const [heading, setHeading] = useState(-35);
+  const initialOrbit = { heading: -35, zoom: 1 };
+  const [orbit, setOrbit] = useState(initialOrbit);
+  const orbitRef = useRef(orbit);
+  function updateOrbit(value: Partial<typeof orbit>) {
+    const next = { ...orbitRef.current, ...value };
+    orbitRef.current = next;
+    setOrbit(next);
+  }
+  const orbitGesture = useMemo(() => {
+    let startAngle = 0;
+    let startZoom = 1;
+    let pinching = false;
+    const rotation = Gesture.Pan()
+      .runOnJS(true)
+      .maxPointers(1)
+      .minDistance(7)
+      .onStart(() => {
+        startAngle = orbitRef.current.heading;
+      })
+      .onUpdate((event) => {
+        if (!pinching && event.numberOfPointers === 1)
+          updateOrbit({
+            heading: (startAngle + event.translationX * 0.55) % 360,
+          });
+      });
+    const scale = Gesture.Pinch()
+      .runOnJS(true)
+      .onStart(() => {
+        pinching = true;
+        startZoom = orbitRef.current.zoom;
+      })
+      .onUpdate((event) =>
+        updateOrbit({ zoom: clamp(startZoom * event.scale, 0.75, 3) }),
+      )
+      .onFinalize(() => {
+        pinching = false;
+      });
+    return Gesture.Simultaneous(rotation, scale);
+  }, []);
   const height = 280;
   const xs = room.outline.map((point) => point.x);
   const zs = room.outline.map((point) => point.z);
@@ -122,7 +162,11 @@ export function PlanCanvas({
   }, [step, width]);
   const vw = (width * step) / viewport.zoom;
   const vh = (height * step) / viewport.zoom;
-  const camera = { ...initialCamera(bounds.x, bounds.z), yaw: heading };
+  const camera = {
+    ...initialCamera(bounds.x, bounds.z),
+    yaw: orbit.heading,
+    zoom: orbit.zoom,
+  };
   const scale = Math.min(
     width / (Math.hypot(bounds.w, bounds.d) + 80),
     height / (bounds.d + 150),
@@ -236,32 +280,56 @@ export function PlanCanvas({
           </View>
         </GestureDetector>
       ) : (
-        <Svg width={width} height={height}>
-          <Polygon
-            points={projectFace(
-              room.outline.map((p) => ({ ...p, y: 0 })),
-              camera,
-              scale,
-              width,
-              height,
-            )
-              .points.map((p) => p.x + ',' + p.y)
-              .join(' ')}
-            fill="#dceef6"
-          />
-          {faces.map((face) => (
-            <Polygon
-              key={face.tank.id + '-' + face.i}
-              points={face.points.map((p) => p.x + ',' + p.y).join(' ')}
-              stroke="#23738e"
-              strokeWidth={1}
-              fill={
-                face.i === 4 ? '#d3f5fa' : face.i % 2 ? '#7dcbde' : '#b5e4ec'
-              }
-              onPress={() => onTank(face.tank.id)}
-            />
-          ))}
-        </Svg>
+        <GestureDetector gesture={orbitGesture}>
+          <View
+            collapsable={false}
+            style={[
+              local.surface,
+              Platform.OS === 'web' && ({ touchAction: 'none' } as object),
+            ]}
+          >
+            <Svg width={width} height={height}>
+              <Polygon
+                points={projectFace(
+                  room.outline.map((p) => ({ ...p, y: 0 })),
+                  camera,
+                  scale,
+                  width,
+                  height,
+                )
+                  .points.map((p) => p.x + ',' + p.y)
+                  .join(' ')}
+                fill="#dceef6"
+              />
+              {faces.map((face) => (
+                <Polygon
+                  key={face.tank.id + '-' + face.i}
+                  points={face.points.map((p) => p.x + ',' + p.y).join(' ')}
+                  accessibilityLabel={
+                    face.i === 4
+                      ? 'Akvaryumu aç · ' + face.tank.code
+                      : undefined
+                  }
+                  accessible={Platform.OS === 'web' ? undefined : face.i === 4}
+                  stroke={face.tank.id === selectedTank ? '#a85e00' : '#23738e'}
+                  strokeWidth={1}
+                  fill={
+                    face.tank.id === selectedTank
+                      ? face.i === 4
+                        ? '#ffe7bf'
+                        : '#efbd77'
+                      : face.i === 4
+                        ? '#d3f5fa'
+                        : face.i % 2
+                          ? '#7dcbde'
+                          : '#b5e4ec'
+                  }
+                  onPress={() => onTank(face.tank.id)}
+                />
+              ))}
+            </Svg>
+          </View>
+        </GestureDetector>
       )}
       <View style={local.controls}>
         {mode === '2D' ? (
@@ -300,13 +368,48 @@ export function PlanCanvas({
             </Button>
           </>
         ) : (
-          <Button
-            outline
-            icon="rotate-cw"
-            onPress={() => setHeading((value) => value + 25)}
-          >
-            Döndür
-          </Button>
+          <>
+            <Button
+              label="3D yakınlaştır"
+              outline
+              onPress={() =>
+                updateOrbit({
+                  zoom: clamp(orbitRef.current.zoom * 1.25, 0.75, 3),
+                })
+              }
+            >
+              +
+            </Button>
+            <Button
+              label="3D uzaklaştır"
+              outline
+              onPress={() =>
+                updateOrbit({
+                  zoom: clamp(orbitRef.current.zoom / 1.25, 0.75, 3),
+                })
+              }
+            >
+              −
+            </Button>
+            <Button
+              label="3D ortala"
+              outline
+              icon="maximize"
+              onPress={() => updateOrbit(initialOrbit)}
+            >
+              Ortala
+            </Button>
+            <Button
+              label="3D döndür"
+              outline
+              icon="rotate-cw"
+              onPress={() =>
+                updateOrbit({ heading: (orbitRef.current.heading + 25) % 360 })
+              }
+            >
+              Döndür
+            </Button>
+          </>
         )}
       </View>
     </View>

@@ -9,7 +9,14 @@ import {
   View,
 } from 'react-native';
 import { OptionList, Panel, type Option } from './choice';
-import { Button, color, Notice, styles, valueColors } from './ui';
+import {
+  Button,
+  color,
+  Notice,
+  styles,
+  valueColors,
+  type IconName,
+} from './ui';
 
 export function ListHeading({
   title,
@@ -148,6 +155,13 @@ export function FilterIcon({
   );
 }
 
+export type RowAction = {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  destructive?: boolean;
+};
+
 export function CompactRow({
   title,
   subtitle,
@@ -156,6 +170,7 @@ export function CompactRow({
   marker,
   tone = 'neutral',
   onPress,
+  actions = [],
 }: {
   title: string;
   subtitle?: string;
@@ -164,7 +179,9 @@ export function CompactRow({
   marker?: 'positive' | 'warning';
   tone?: keyof typeof valueColors;
   onPress?: () => void;
+  actions?: RowAction[];
 }) {
+  const shortcuts = actions.slice(0, 2);
   const content = (
     <>
       <View style={local.grow}>
@@ -193,12 +210,12 @@ export function CompactRow({
         </View>
         {!!detail && <Text style={local.rowDetail}>{detail}</Text>}
       </View>
-      {onPress && (
+      {onPress && shortcuts.length === 0 && (
         <Feather name="chevron-right" size={16} color={color.muted} />
       )}
     </>
   );
-  return onPress ? (
+  const body = onPress ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[title, subtitle, value, detail]
@@ -211,6 +228,36 @@ export function CompactRow({
     </Pressable>
   ) : (
     <View style={local.row}>{content}</View>
+  );
+  if (!shortcuts.length) return body;
+  return (
+    <View style={local.rowWithActions}>
+      <View style={local.grow}>{body}</View>
+      {shortcuts.map((action) => (
+        <Pressable
+          key={action.label}
+          accessibilityRole="button"
+          accessibilityLabel={action.label + ' · ' + title}
+          onPress={action.onPress}
+          style={({ pressed }) => [local.rowAction, pressed && local.active]}
+        >
+          <Feather
+            name={action.icon}
+            size={16}
+            color={action.destructive ? color.error : color.teal}
+          />
+          <Text
+            numberOfLines={1}
+            style={[
+              local.actionLabel,
+              action.destructive && { color: color.error },
+            ]}
+          >
+            {action.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -322,6 +369,22 @@ const local = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
   },
+  rowWithActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: 5,
+  },
+  rowAction: {
+    minWidth: 44,
+    maxWidth: 63,
+    minHeight: 44,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    gap: 2,
+  },
+  actionLabel: { fontSize: 10, color: color.muted },
   rowTitle: { color: color.ink, fontSize: 15, fontWeight: '600' },
   rowEnd: { alignItems: 'flex-end', maxWidth: '47%' },
   valueLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },

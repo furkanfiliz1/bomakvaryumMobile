@@ -5,6 +5,7 @@ import {
   CompactRow,
   ListHeading,
   ListToolbar,
+  type RowAction,
 } from './CompactList';
 import { ListFilters, allOption, type FilterField } from './ListFilters';
 import { type Option } from './choice';
@@ -36,6 +37,7 @@ export function RecordList({
   open,
   summary,
   actions,
+  rowActions,
 }: {
   title: string;
   searchLabel: string;
@@ -49,6 +51,7 @@ export function RecordList({
   open?: (id: string) => void;
   summary?: (rows: RecordRow[]) => ReactNode;
   actions?: (rows: RecordRow[]) => ReactNode;
+  rowActions?: (id: string) => RowAction[];
 }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState(primary?.initial || '');
@@ -121,6 +124,7 @@ export function RecordList({
             value={row.value || ''}
             detail={row.detail}
             tone={row.tone}
+            actions={rowActions?.(row.id)}
             onPress={open ? () => open(row.id) : undefined}
           />
         )}

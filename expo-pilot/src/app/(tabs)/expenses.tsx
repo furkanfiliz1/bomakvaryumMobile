@@ -1,5 +1,5 @@
 import type { Expense } from '../../../../src/v2/types/expense';
-import { RemoveAction } from '../../components/RemoveAction';
+import { RemoveAction, useRowRemoval } from '../../components/RemoveAction';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import {
@@ -41,6 +41,7 @@ const paymentLabel = (value?: string) =>
 export default function Expenses() {
   const { data, dataError, expenseOptions, deleteExpense, refresh } =
     usePilot();
+  const removal = useRowRemoval();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [filters, setFilters] = useState<Record<string, string>>({});
@@ -197,6 +198,35 @@ export default function Expenses() {
               detail={
                 row.paymentType ? paymentLabel(row.paymentType) : undefined
               }
+              actions={
+                row.id
+                  ? [
+                      {
+                        label: 'Düzenle',
+                        icon: 'edit-2',
+                        onPress: () => {
+                          setEditing(row);
+                          setForm(true);
+                        },
+                      },
+                      {
+                        label: 'Sil',
+                        icon: 'trash-2',
+                        destructive: true,
+                        onPress: () =>
+                          removal.open({
+                            title: 'Gideri sil',
+                            message:
+                              'Gider ve varsa ona bağlı kasa hareketi silinecek.',
+                            remove: async () => {
+                              await deleteExpense(row.id!);
+                              setSaved(false);
+                            },
+                          }),
+                      },
+                    ]
+                  : undefined
+              }
               onPress={() => setSelected(row.id)}
             />
           )}
@@ -232,6 +262,7 @@ export default function Expenses() {
           onClose={() => setFilterOpen(false)}
         />
       )}
+      {removal.dialog}
       {detail && (
         <Panel
           title={categoryLabel(detail.category)}
