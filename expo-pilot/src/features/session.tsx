@@ -27,6 +27,7 @@ import type { Tank, TankStock } from '../../../src/v2/types/tank';
 import type { BreedingPair, FryBatch } from '../../../src/v2/types/breeding';
 import type { dashboardFinance } from '../../../src/v2/utils/mobileDashboard';
 import { sampleData } from './fixture';
+import { appendDemoPair, type DemoPairInput } from './demoPairs';
 
 export type PilotData = {
   published?: Published;
@@ -47,6 +48,7 @@ type PilotSession = {
   preview: () => void;
   logout: () => Promise<void>;
   refresh: () => void;
+  saveDemoPair: (input: DemoPairInput) => void;
 };
 const Context = createContext<PilotSession | null>(null);
 const apiKey = process.env.EXPO_PUBLIC_BOM_TEST_API_KEY;
@@ -176,6 +178,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (session?.kind === 'test' && auth) await firebaseSignOut(auth);
           setData(null);
           setSession(null);
+        },
+        saveDemoPair(input) {
+          if (session?.kind !== 'demo' || !data)
+            throw Error('Örnek oturum gerekli.');
+          setData(appendDemoPair(data, input));
         },
         refresh: () => setRevision((value) => value + 1),
       }}

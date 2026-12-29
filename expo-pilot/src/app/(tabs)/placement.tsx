@@ -13,6 +13,8 @@ import {
 } from '../../components/ui';
 import { usePilot } from '../../features/session';
 import { PlanCanvas } from '../../features/PlanCanvas';
+import { PairForm } from '../../features/PairForm';
+import { emptyLocations } from '../../features/demoPairs';
 import {
   partitions,
   resolveSection,
@@ -24,7 +26,8 @@ const views = [
 ] as const;
 
 export default function PlacementScreen() {
-  const { data, dataError } = usePilot();
+  const { data, dataError, session } = usePilot();
+  const [pairForm, setPairForm] = useState(false);
   const [floorId, setFloor] = useState('');
   const [roomId, setRoom] = useState('');
   const [rackId, setRack] = useState('');
@@ -73,6 +76,13 @@ export default function PlacementScreen() {
   const pairs = data.pairs.filter(
     (item) => locationMatches(item) && item.isActive,
   );
+  const canAddPair =
+    session?.kind === 'demo' &&
+    tank &&
+    part &&
+    emptyLocations(data).some(
+      (row) => row.tankId === tank.id && row.slot === part.id,
+    );
   function openRack(id: string) {
     setRack(id);
     setTank(tanks.find((item) => item.rackId === id)?.id || '');
@@ -214,10 +224,39 @@ export default function PlacementScreen() {
               {!stocks.length && !pairs.length && !eggs.length && (
                 <Text style={styles.muted}>Bu bölümde kayıt yok.</Text>
               )}
+              {canAddPair && (
+                <Button onPress={() => setPairForm(true)}>
+                  Damızlık çift ekle
+                </Button>
+              )}
             </Card>
           )}
         </ScrollView>
       </View>
+      {pairForm && tank && part && (
+        <PairForm
+          tank={tank.id}
+          section={part.id}
+          onClose={() => setPairForm(false)}
+          onSaved={(id, slot) => {
+            const target = plan.tanks.find((item) => item.id === id);
+            const targetRack = plan.racks.find(
+              (item) => item.id === target?.rackId,
+            );
+            const targetRoom = plan.rooms.find(
+              (item) => item.id === targetRack?.roomId,
+            );
+            if (target && targetRack && targetRoom) {
+              setFloor(targetRoom.floorId);
+              setRoom(targetRoom.id);
+              setRack(targetRack.id);
+              setTank(target.id);
+              setPart(slot);
+            }
+            setPairForm(false);
+          }}
+        />
+      )}
     </View>
   );
 }

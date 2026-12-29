@@ -1,15 +1,126 @@
-import { useState } from 'react';
+import Feather from '@expo/vector-icons/Feather';
+import { useState, type ReactNode } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Button, color, styles } from './ui';
 
-type Option = { id: string; name: string };
+export type Option = { id: string; name: string; detail?: string };
+
+export function Panel({
+  title,
+  children,
+  onClose,
+}: {
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+}) {
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={local.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={local.dialog} accessibilityViewIsModal>
+          <View style={local.header}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.heading, { flex: 1 }]}
+            >
+              {title}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Kapat"
+              onPress={onClose}
+              style={local.close}
+            >
+              <Feather name="x" size={20} color={color.muted} />
+            </Pressable>
+          </View>
+          {children}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function OptionList({
+  options,
+  value,
+  onChange,
+  searchable = options.length > 6,
+}: {
+  options: Option[];
+  value?: string;
+  onChange: (id: string) => void;
+  searchable?: boolean;
+}) {
+  const [search, setSearch] = useState('');
+  const normalized = search.trim().toLocaleLowerCase('tr');
+  const visible = options.filter(({ name, detail }) =>
+    (name + ' ' + (detail || '')).toLocaleLowerCase('tr').includes(normalized),
+  );
+  return (
+    <>
+      {searchable && (
+        <TextInput
+          accessibilityLabel="Seçenek ara"
+          placeholder="Ara…"
+          value={search}
+          onChangeText={setSearch}
+          autoCorrect={false}
+          autoCapitalize="none"
+          placeholderTextColor={color.muted}
+          style={local.input}
+        />
+      )}
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        style={local.list}
+      >
+        {visible.map((option) => (
+          <Pressable
+            key={option.id}
+            accessibilityRole="button"
+            accessibilityLabel={option.name}
+            accessibilityHint={option.detail}
+            accessibilityState={{ selected: option.id === value }}
+            onPress={() => onChange(option.id)}
+            style={[
+              local.option,
+              option.id === value && { backgroundColor: color.pale },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>{option.name}</Text>
+              {option.detail && (
+                <Text style={styles.muted}>{option.detail}</Text>
+              )}
+            </View>
+            {option.id === value && (
+              <Feather name="check" size={17} color={color.teal} />
+            )}
+          </Pressable>
+        ))}
+        {!visible.length && (
+          <Text style={styles.muted}>Eşleşen seçenek yok.</Text>
+        )}
+      </ScrollView>
+    </>
+  );
+}
+
 export function Choice({
   label,
   options,
@@ -33,69 +144,65 @@ export function Choice({
       >
         {options.find((option) => option.id === value)?.name || label}
       </Button>
-      <Modal
-        visible={open}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOpen(false)}
-      >
-        <View style={local.overlay}>
-          <View style={local.dialog} accessibilityViewIsModal>
-            <Text accessibilityRole="header" style={styles.heading}>
-              {label}
-            </Text>
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              style={{ flexGrow: 0 }}
-            >
-              {options.map((option) => (
-                <Pressable
-                  key={option.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: option.id === value }}
-                  onPress={() => {
-                    onChange(option.id);
-                    setOpen(false);
-                  }}
-                  style={[
-                    local.option,
-                    option.id === value && { backgroundColor: color.pale },
-                  ]}
-                >
-                  <Text style={styles.label}>{option.name}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <Button outline onPress={() => setOpen(false)}>
-              Kapat
-            </Button>
-          </View>
-        </View>
-      </Modal>
+      {open && (
+        <Panel title={label} onClose={() => setOpen(false)}>
+          <OptionList
+            options={options}
+            value={value}
+            onChange={(id) => {
+              onChange(id);
+              setOpen(false);
+            }}
+          />
+        </Panel>
+      )}
     </View>
   );
 }
+
 const local = StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: '#102b3d88',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     alignItems: 'center',
-    padding: 20,
   },
   dialog: {
     width: '100%',
-    maxWidth: 440,
-    maxHeight: '80%',
+    maxWidth: 520,
+    maxHeight: '88%',
     backgroundColor: color.white,
     padding: 16,
-    borderRadius: 12,
+    paddingBottom: 30,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
     gap: 12,
   },
-  option: {
-    paddingVertical: 14,
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  close: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  input: {
+    minHeight: 44,
     paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: color.edge,
+    borderRadius: 8,
+    color: color.ink,
+    fontSize: 16,
+  },
+  list: { flexGrow: 0, maxHeight: 320 },
+  option: {
+    minHeight: 46,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     borderBottomColor: color.edge,
     borderBottomWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
 });
