@@ -93,13 +93,23 @@ export function PlacementViewer(props: ViewerProps) {
   const latest = useRef(props);
   latest.current = props;
   useEffect(() => {
+    const frame = element.current;
+    if (!frame) return;
+    const host = document.createElement('div');
+    frame.append(host);
     let disposed = false;
     getViewer()
       .then((viewer) => {
-        if (disposed || !element.current) return;
-        mounted.current = viewer.mount(element.current, (event) =>
-          latest.current.onEvent(event),
-        );
+        if (disposed) return;
+        mounted.current = viewer.mount(host, (event) => {
+          // Move only the viewer's DOM root so Expo's clipped tab layout
+          // cannot cover the full-screen controls or interrupt the camera.
+          if (event.kind === 'expanded') {
+            if (event.value) document.body.append(host);
+            else frame.append(host);
+          }
+          latest.current.onEvent(event);
+        });
         mounted.current.update(latest.current.snapshot);
       })
       .catch(() => {
@@ -107,10 +117,12 @@ export function PlacementViewer(props: ViewerProps) {
       });
     return () => {
       disposed = true;
-      // ReactDOM owns a separate root inside this host.
       const current = mounted.current;
       mounted.current = undefined;
-      if (current) queueMicrotask(current.dispose);
+      queueMicrotask(() => {
+        current?.dispose();
+        host.remove();
+      });
     };
   }, []);
   useEffect(() => {
