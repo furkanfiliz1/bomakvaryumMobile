@@ -217,7 +217,7 @@ export default function Stock() {
               ]
                 .filter(Boolean)
                 .join(' · ')}
-              tone={row.unknown ? 'warning' : 'positive'}
+              tone={row.unknown ? 'warning' : 'neutral'}
               onPress={() => setSelected(row.id)}
             />
           )}

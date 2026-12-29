@@ -163,7 +163,7 @@ export function Choice({
 const local = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: '#102b3d88',
+    backgroundColor: '#17171770',
     justifyContent: 'flex-end',
     alignItems: 'center',
   },

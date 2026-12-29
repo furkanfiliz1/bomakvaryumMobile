@@ -90,7 +90,7 @@ export default function Dashboard() {
     <Page>
       {spawnSaved && <Notice>Yumurta test envanterine kaydedildi.</Notice>}
       <View style={{ gap: 3 }}>
-        <Text accessibilityRole="header" style={local.title}>
+        <Text accessibilityRole="header" style={styles.pageTitle}>
           Genel bakış
         </Text>
         <Text style={styles.muted}>Bom Akvaryum · İşletme özeti</Text>
@@ -138,7 +138,7 @@ export default function Dashboard() {
                 style={local.alert}
                 onPress={() => router.navigate('/stock')}
               >
-                <Feather name="list" size={14} color={color.amber} />
+                <Feather name="alert-triangle" size={15} color={color.amber} />
                 <Text style={local.alertText}>Sayım {alerts.locations}</Text>
               </Pressable>
             )}
@@ -148,7 +148,7 @@ export default function Dashboard() {
                 style={local.alert}
                 onPress={() => setPanel('expenses')}
               >
-                <Feather name="calendar" size={14} color={color.amber} />
+                <Feather name="alert-triangle" size={15} color={color.amber} />
                 <Text style={local.alertText}>
                   Eksik gider {missing.length}
                 </Text>
@@ -179,7 +179,6 @@ export default function Dashboard() {
               value={money(finance.expense)}
               detail={finance.expenseCount + ' gider'}
               icon="trending-down"
-              tone="orange"
               onPress={() => router.navigate('/expenses')}
             />
             <MetricCard
@@ -187,7 +186,6 @@ export default function Dashboard() {
               value={money(finance.balance)}
               detail="Tüm dönemler"
               icon="credit-card"
-              tone="violet"
               onPress={() => router.navigate('/cash')}
             />
           </View>
@@ -198,6 +196,12 @@ export default function Dashboard() {
               <Text style={local.amount}>{money(finance.receivable)}</Text>
             </Card>
           )}
+          <RecentActivities
+            entries={finance.recent.map(({ date, ...entry }) => ({
+              ...entry,
+              dateLabel: displayDate(date),
+            }))}
+          />
           {section === 'overview' && (
             <Card>
               <Text style={styles.label}>Üretim özeti</Text>
@@ -210,12 +214,6 @@ export default function Dashboard() {
               </Button>
             </Card>
           )}
-          <RecentActivities
-            entries={finance.recent.map(({ date, ...entry }) => ({
-              ...entry,
-              dateLabel: displayDate(date),
-            }))}
-          />
         </>
       )}
       {section === 'stock' && (
@@ -310,12 +308,6 @@ export default function Dashboard() {
 }
 
 const local = StyleSheet.create({
-  title: {
-    color: color.ink,
-    fontSize: 25,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -335,31 +327,27 @@ const local = StyleSheet.create({
     borderBottomWidth: 3,
     borderBottomColor: 'transparent',
   },
-  tabActive: { borderBottomColor: '#ed8a43' },
+  tabActive: { borderBottomColor: color.teal },
   tabText: { color: color.muted, fontSize: 13, fontWeight: '600' },
   tabTextActive: { color: color.teal, fontSize: 13, fontWeight: '700' },
   alerts: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 7,
-    padding: 6,
-    borderRadius: 8,
-    backgroundColor: color.white,
-    borderColor: color.edge,
-    borderWidth: 1,
+    gap: 8,
   },
   alert: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 36,
+    minHeight: 44,
+    flexGrow: 1,
     paddingHorizontal: 9,
     gap: 6,
     borderRadius: 8,
-    backgroundColor: color.amberBg,
+    backgroundColor: color.white,
   },
   alertText: { color: color.amber, fontSize: 13, fontWeight: '600' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   amount: {
     color: color.ink,
     fontSize: 18,

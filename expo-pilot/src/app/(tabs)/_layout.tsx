@@ -3,11 +3,11 @@ import Feather from '@expo/vector-icons/Feather';
 import { Tabs, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Logo, color, type IconName } from '../../components/ui';
+import { color, type IconName } from '../../components/ui';
 import { OptionList, Panel } from '../../components/choice';
 import { usePilot } from '../../features/session';
 
-function Header({ title }: { title: string }) {
+function Header() {
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
   const { session } = usePilot();
@@ -28,37 +28,23 @@ function Header({ title }: { title: string }) {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={local.safe}>
       <View style={local.header}>
-        {title === 'Genel bakış' ? (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Menüyü aç"
-              onPress={() => router.navigate('/more')}
-              style={local.profile}
-            >
-              <Feather name="menu" size={20} color={color.muted} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setSearchOpen(true)}
-              style={local.search}
-            >
-              <Feather name="search" size={16} color={color.muted} />
-              <Text style={local.searchText}>Menüde ara</Text>
-            </Pressable>
-          </>
-        ) : (
-          <>
-            <Logo />
-            <Text
-              accessibilityRole="header"
-              numberOfLines={1}
-              style={local.title}
-            >
-              {title}
-            </Text>
-          </>
-        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Menüyü aç"
+          onPress={() => router.navigate('/more')}
+          style={local.profile}
+        >
+          <Feather name="menu" size={21} color={color.ink} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Menüde ara"
+          onPress={() => setSearchOpen(true)}
+          style={local.search}
+        >
+          <Feather name="search" size={16} color={color.muted} />
+          <Text style={local.searchText}>Menüde ara</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Diğer menüsünü aç"
@@ -95,9 +81,7 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        header: ({ options }) => (
-          <Header title={options.title || 'Bom Akvaryum'} />
-        ),
+        header: () => <Header />,
         tabBarActiveTintColor: color.teal,
         tabBarInactiveTintColor: color.muted,
         tabBarStyle: {
@@ -126,7 +110,10 @@ export default function TabLayout() {
       />
       <Tabs.Screen name="stock" options={{ title: 'Stok', href: null }} />
       <Tabs.Screen name="cash" options={{ title: 'Kasa', href: null }} />
-      <Tabs.Screen name="expenses" options={{ title: 'Giderler', href: null }} />
+      <Tabs.Screen
+        name="expenses"
+        options={{ title: 'Giderler', href: null }}
+      />
       <Tabs.Screen
         name="more/index"
         options={{ title: 'Diğer', tabBarIcon: tabIcon('grid') }}
@@ -136,40 +123,37 @@ export default function TabLayout() {
 }
 const local = StyleSheet.create({
   safe: {
-    backgroundColor: color.white,
-    borderBottomColor: color.edge,
-    borderBottomWidth: 1,
+    backgroundColor: color.background,
   },
   header: {
-    height: 48,
+    height: 52,
     paddingHorizontal: 15,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  title: { color: color.ink, fontSize: 17, fontWeight: '700', flex: 1 },
   search: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#fcfdfe',
+    backgroundColor: color.white,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: color.edge,
     paddingHorizontal: 10,
-    height: 38,
+    height: 44,
   },
   searchText: { color: color.muted, fontSize: 14 },
   avatar: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: '#6995e9',
+    backgroundColor: color.edge,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: color.white, fontSize: 11, fontWeight: '700' },
+  avatarText: { color: color.ink, fontSize: 11, fontWeight: '700' },
   profile: {
     minWidth: 42,
     minHeight: 42,

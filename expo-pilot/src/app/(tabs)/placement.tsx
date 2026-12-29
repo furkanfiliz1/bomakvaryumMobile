@@ -88,6 +88,9 @@ export default function PlacementScreen() {
   return (
     <View style={styles.page}>
       <View style={local.content}>
+        <Text accessibilityRole="header" style={styles.pageTitle}>
+          Yerleşim
+        </Text>
         <View style={local.row}>
           <Choice
             label="Kat seç"
