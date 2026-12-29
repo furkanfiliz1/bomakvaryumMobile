@@ -19,12 +19,14 @@ export type Option = { id: string; name: string; detail?: string };
 export function Panel({
   title,
   subtitle,
+  headerAction,
   compact,
   children,
   onClose,
 }: {
   title: string;
   subtitle?: string;
+  headerAction?: ReactNode;
   compact?: boolean;
   children: ReactNode;
   onClose: () => void;
@@ -61,6 +63,7 @@ export function Panel({
               </Text>
               {subtitle && <Text style={styles.muted}>{subtitle}</Text>}
             </View>
+            {headerAction}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Kapat"

@@ -25,6 +25,7 @@ import {
 import { usePilot } from '../../features/session';
 import { FloorOverview, RackFront } from '../../features/PlacementViews';
 import { PlanCanvas } from '../../features/PlanCanvas';
+import { PlacementEntry } from '../../features/PlacementEntry';
 import { PlacementViewer } from '../../features/PlacementViewer';
 import type { ViewerEvent } from '../../features/placementViewerContract';
 import {
@@ -40,10 +41,10 @@ const views = [
 ] as const;
 
 export default function PlacementScreen() {
-  const { data, dataError } = usePilot();
+  const { data, dataError, refresh } = usePilot();
   const router = useRouter();
   const focused = useIsFocused();
-  const [showActions, setShowActions] = useState(false);
+  const [panel, setPanel] = useState<'entry' | 'actions' | null>(null);
   const params = useLocalSearchParams<{ tank?: string; section?: string }>();
   const opened = useRef('');
   const { height } = useWindowDimensions();
@@ -84,7 +85,7 @@ export default function PlacementScreen() {
     setTank(requestedTank.id);
     setPart(params.section || '');
     setMode('front');
-    setShowActions(true);
+    setPanel('actions');
   }, [
     requestedKey,
     requestedTank,
@@ -118,6 +119,10 @@ export default function PlacementScreen() {
   const frontRack = rack || racks[0];
   const parts = record ? partitions(record) : [];
   const part = parts.find((item) => item.id === partId) || parts[0];
+  const entryTank =
+    record?.isActive && record.id && part
+      ? { ...record, id: record.id }
+      : undefined;
   const locationMatches = (item: {
     tankId?: string | null;
     sectionId?: string;
@@ -139,7 +144,7 @@ export default function PlacementScreen() {
   );
   function openRoom(id: string) {
     setRoom(id);
-    setShowActions(false);
+    setPanel(null);
     setRack('');
     setTank('');
     setPart('');
@@ -153,7 +158,7 @@ export default function PlacementScreen() {
         : undefined;
     setTank(firstTank || '');
     setPart('');
-    setShowActions(!!firstTank);
+    setPanel(firstTank ? 'actions' : null);
   }
   function openTank(id: string, section?: string, inspect = true) {
     const next = plan?.tanks.find((item) => item.id === id);
@@ -165,7 +170,7 @@ export default function PlacementScreen() {
     setRack(nextRack.id);
     setTank(next.id);
     setPart(section || '');
-    setShowActions(inspect);
+    setPanel(inspect ? 'entry' : null);
   }
   function viewerEvent(event: ViewerEvent) {
     if (event.kind === 'tank') openTank(event.id, event.section, event.inspect);
@@ -179,7 +184,7 @@ export default function PlacementScreen() {
     }
   }
   function openOperation(route: Href) {
-    setShowActions(false);
+    setPanel(null);
     router.navigate(route);
   }
   const richMode = mode === 'front' || mode === '3D' ? mode : undefined;
@@ -202,7 +207,7 @@ export default function PlacementScreen() {
             value={floor?.id}
             onChange={(id) => {
               setFloor(id);
-              setShowActions(false);
+              setPanel(null);
               setRoom('');
               setRack('');
               setTank('');
@@ -221,7 +226,7 @@ export default function PlacementScreen() {
           value={mode}
           onChange={(next) => {
             setMode(next);
-            setShowActions(false);
+            setPanel(null);
           }}
           label="Yerleşim görünümü"
         />
@@ -312,123 +317,129 @@ export default function PlacementScreen() {
             />
           </View>
         )}
-        {focused && tank && showActions && (
-          <Panel
-            compact
-            title={part?.label || record?.code || tank.code}
-            subtitle={[room?.name, rack?.name].filter(Boolean).join(' · ')}
-            onClose={() => setShowActions(false)}
-          >
-            {record?.isActive && part && (
-              <Button
-                icon="plus"
-                onPress={() =>
-                  openOperation({
-                    pathname: '/records',
-                    params: {
-                      screen: 'stock-operations',
-                      tank: record.id,
-                      section: part.id,
-                      source: 'placement',
-                    },
-                  })
-                }
-              >
-                Stok ekle
-              </Button>
-            )}
-            <ScrollView
-              style={local.actionsScroll}
-              contentContainerStyle={local.actionsContent}
-              keyboardShouldPersistTaps="handled"
+        {focused &&
+          tank &&
+          (panel === 'actions' || (panel === 'entry' && !entryTank)) && (
+            <Panel
+              compact
+              title={part?.label || record?.code || tank.code}
+              subtitle={[room?.name, rack?.name].filter(Boolean).join(' · ')}
+              onClose={() => setPanel(null)}
             >
-              {rackTanks.length > 1 && (
-                <Segments
-                  label="Set içindeki akvaryumlar"
-                  options={rackTanks.map((item) => ({
-                    value: item.id,
-                    label: item.code,
-                  }))}
-                  value={tank.id}
-                  onChange={openTank}
-                />
+              {record?.isActive && part && (
+                <Button icon="plus" onPress={() => setPanel('entry')}>
+                  Stok ekle
+                </Button>
               )}
-              {parts.length > 1 && (
-                <Segments
-                  label="Akvaryum bölümleri"
-                  options={parts.map((item, i) => ({
-                    value: item.id,
-                    label: item.label || 'Bölüm ' + (i + 1),
-                  }))}
-                  value={part.id}
-                  onChange={setPart}
-                />
-              )}
-              {eggs.length > 0 && (
-                <Notice warning>
-                  {eggs.filter((item) => item.eggSite === 'aquarium').length > 0
-                    ? 'Akvaryumda yumurta'
-                    : eggs.length + ' fayans bekliyor'}
-                </Notice>
-              )}
-              {pairs.map((pair) => (
-                <View key={pair.id} style={local.row}>
-                  <Text style={[styles.label, { flex: 1 }]}>
-                    {pair.maleFishName} / {pair.femaleFishName} · Damızlık çift
-                  </Text>
-                  <Button
-                    outline
-                    onPress={() =>
-                      openOperation({
-                        pathname: '/records',
-                        params: {
-                          screen: 'pairs',
-                          pair: pair.id,
-                          source: 'placement',
-                          tank: tank.id,
-                          section: part?.id,
-                        },
-                      })
-                    }
-                  >
-                    Yavru al
-                  </Button>
-                </View>
-              ))}
-              {stocks.map((stock, index) => (
-                <View key={stock.id || index} style={local.row}>
-                  <Text style={[styles.label, { flex: 1 }]}>
-                    {stock.fishTypeName || 'Balık'} ·{' '}
-                    {stock.unknown
-                      ? 'Sayım gerekli'
-                      : (stock.estimated ? '≈ ' : '') +
-                        number(stock.quantity) +
-                        ' adet'}
-                  </Text>
-                  {stock.id && (
+              <ScrollView
+                style={local.actionsScroll}
+                contentContainerStyle={local.actionsContent}
+                keyboardShouldPersistTaps="handled"
+              >
+                {rackTanks.length > 1 && (
+                  <Segments
+                    label="Set içindeki akvaryumlar"
+                    options={rackTanks.map((item) => ({
+                      value: item.id,
+                      label: item.code,
+                    }))}
+                    value={tank.id}
+                    onChange={openTank}
+                  />
+                )}
+                {parts.length > 1 && (
+                  <Segments
+                    label="Akvaryum bölümleri"
+                    options={parts.map((item, i) => ({
+                      value: item.id,
+                      label: item.label || 'Bölüm ' + (i + 1),
+                    }))}
+                    value={part.id}
+                    onChange={setPart}
+                  />
+                )}
+                {eggs.length > 0 && (
+                  <Notice warning>
+                    {eggs.filter((item) => item.eggSite === 'aquarium').length >
+                    0
+                      ? 'Akvaryumda yumurta'
+                      : eggs.length + ' fayans bekliyor'}
+                  </Notice>
+                )}
+                {pairs.map((pair) => (
+                  <View key={pair.id} style={local.row}>
+                    <Text style={[styles.label, { flex: 1 }]}>
+                      {pair.maleFishName} / {pair.femaleFishName} · Damızlık
+                      çift
+                    </Text>
                     <Button
                       outline
                       onPress={() =>
                         openOperation({
                           pathname: '/records',
                           params: {
-                            screen: 'stock-operations',
-                            stock: stock.id!,
+                            screen: 'pairs',
+                            pair: pair.id,
                             source: 'placement',
+                            tank: tank.id,
+                            section: part?.id,
                           },
                         })
                       }
                     >
-                      Stok işlemi
+                      Yavru al
                     </Button>
-                  )}
-                </View>
-              ))}
-              {!stocks.length && !pairs.length && !eggs.length && (
-                <Text style={styles.muted}>Bu bölümde kayıt yok.</Text>
-              )}
-            </ScrollView>
-          </Panel>
+                  </View>
+                ))}
+                {stocks.map((stock, index) => (
+                  <View key={stock.id || index} style={local.row}>
+                    <Text style={[styles.label, { flex: 1 }]}>
+                      {stock.fishTypeName || 'Balık'} ·{' '}
+                      {stock.unknown
+                        ? 'Sayım gerekli'
+                        : (stock.estimated ? '≈ ' : '') +
+                          number(stock.quantity) +
+                          ' adet'}
+                    </Text>
+                    {stock.id && (
+                      <Button
+                        outline
+                        onPress={() =>
+                          openOperation({
+                            pathname: '/records',
+                            params: {
+                              screen: 'stock-operations',
+                              stock: stock.id!,
+                              source: 'placement',
+                            },
+                          })
+                        }
+                      >
+                        Stok işlemi
+                      </Button>
+                    )}
+                  </View>
+                ))}
+                {!stocks.length && !pairs.length && !eggs.length && (
+                  <Text style={styles.muted}>Bu bölümde kayıt yok.</Text>
+                )}
+              </ScrollView>
+            </Panel>
+          )}
+        {focused && panel === 'entry' && entryTank && part && (
+          <PlacementEntry
+            key={entryTank.id + '|' + part.id}
+            tank={entryTank}
+            part={part}
+            fishes={data.fishes || []}
+            hasPair={pairs.length > 0}
+            onClose={() => setPanel(null)}
+            onActions={() => setPanel('actions')}
+            onSaved={() => {
+              setPanel(null);
+              refresh();
+            }}
+          />
         )}
       </View>
     </View>

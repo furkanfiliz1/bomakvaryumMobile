@@ -21,6 +21,7 @@ import {
   where,
 } from 'firebase/firestore';
 import type { Published } from '../../../src/v2/types/layout';
+import type { Fish } from '../../../src/v2/types/fish';
 import type { Tank, TankStock } from '../../../src/v2/types/tank';
 import type { BreedingPair, FryBatch } from '../../../src/v2/types/breeding';
 import type { dashboardFinance } from '../../../src/v2/utils/mobileDashboard';
@@ -45,7 +46,7 @@ export type PilotData = {
   batches: FryBatch[];
   pairs: BreedingPair[];
   finance: Parameters<typeof dashboardFinance>[0];
-  fishes?: { id: string; name: string }[];
+  fishes?: (Fish & { id: string })[];
 };
 type Session = { user: User };
 type PilotSession = {
@@ -148,7 +149,7 @@ async function fetchPilotData(): Promise<PilotData> {
     read<PilotData['finance']['payments'][number]>('collections'),
     read<PilotData['finance']['purchases'][number]>('purchases'),
     read<PilotData['finance']['cash'][number]>('cash_transactions'),
-    read<{ id: string; name: string }>('fishes'),
+    read<Fish & { id: string }>('fishes'),
   ]);
   const ids = new Set(published?.plan.tanks.map((tank) => tank.id));
   const currentTanks = tanks

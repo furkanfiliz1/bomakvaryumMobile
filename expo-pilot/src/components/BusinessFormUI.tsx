@@ -105,11 +105,13 @@ export function Choice({
 
 export function Dialog({
   title,
+  headerAction,
   children,
   onClose,
   busy,
 }: {
   title: string;
+  headerAction?: ReactNode;
   children: ReactNode;
   onClose: () => void;
   busy?: boolean;
@@ -117,6 +119,7 @@ export function Dialog({
   return (
     <Panel
       title={title}
+      headerAction={headerAction}
       onClose={() => {
         if (!busy) onClose();
       }}
