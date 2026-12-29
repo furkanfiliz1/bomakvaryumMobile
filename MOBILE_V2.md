@@ -93,3 +93,8 @@ iOS gerçek cihaz ve selectbox regresyonu ayrı test edilecek. Android debug dı
 - Stok girişinde giriş şekli, kategori/tür, boy, sayım şekli ve adet/fiyat sıralanır; sayılmamış stoka adet zorunluluğu yoktur. Birden çok grup ve sonraki tanka geçme desteklenir.
 - Koloniden bilinen adetli iki balığı ayırıp deneme/üretim çifti oluşturma ve kaynak koloniye uygun çift iadesi işlem geçmişiyle birlikte atomik servisler üzerinden uygulanır. Eski çiftler ve tek eş gibi senaryolar ayrıca ele alınmalıdır.
 - Yerel regresyon: 97/97, Expo TypeScript ve web export başarılı. Fiziksel iOS/Android cihaz ve Firebase entegrasyon kabul testi henüz yapılmadı.
+
+## Faz 1 kabul turu · 29 Aralık
+- Expo Yerleşim ekranından taslak düzenleme ve set grupları açılır. Kat/alan/set/tank kaldırma işlemleri yalnız çizimde ve onaylı taslak üzerinden çalışır, kayıtları silmez. Web üzerinde onay işlemleri de desteklenir.
+- Mobil finans uçtan uca sözleşme testi: 100 alış, 10 satış + 2 hediye, 800 ödeme, 200 kalan tahsilat, 13.000 nakit ve 510 kart gideri, tekrar kayıt ve fazla ödeme engeli. Sonuç web ile aynı. Yerel seri işlem modeli kullanıldı; gerçek Firebase eşzamanlılık testi değildir.
+- Web tarayıcı regresyonu 26 rota × 2 genişlik (1440/390), ağ erişimi olmadan geçti. Mobil yerel regresyon 98/98 ve Expo web derlemesi başarılı. İleri kroki düzenleme araçları (köşe düzenleme, tüm hassas ölçü araçları), fiziksel cihaz ve gerçek Firebase kabulü ayrı kalır.

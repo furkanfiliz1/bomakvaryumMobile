@@ -6,6 +6,7 @@ import {
   useRouter,
 } from 'expo-router';
 import { TankDetail } from '../../../../src/v2/mobile/InventoryScreens';
+import { Groups, PlanEditor } from '../../../../src/v2/mobile/PlanEditor';
 import { DataProvider, useDataV2 } from '../../../../src/v2/mobile/data';
 import {
   SalesList,
@@ -40,6 +41,11 @@ export default function Records() {
   if (!session || (screen === 'stock-operations' && !focused)) return null;
   const content = (() => {
     switch (screen) {
+      case 'plan-editor':
+      case 'tank-groups':
+        return focused ? (
+          <PlacementEditorShortcut grouping={screen === 'tank-groups'} />
+        ) : null;
       case 'stock-operations':
         return (
           <StockOperations
@@ -168,4 +174,21 @@ function TankDetailShortcut({
       }
     />
   );
+}
+
+function PlacementEditorShortcut({ grouping }: { grouping: boolean }) {
+  const { ready, error } = useDataV2();
+  const { refresh } = usePilot();
+  const router = useRouter();
+  const close = () => {
+    refresh();
+    router.navigate('/placement');
+  };
+  if (!ready)
+    return (
+      <Page>
+        <Notice>{error || 'Yerleşim yükleniyor…'}</Notice>
+      </Page>
+    );
+  return grouping ? <Groups onClose={close} /> : <PlanEditor onClose={close} />;
 }

@@ -99,6 +99,16 @@ export default function PlacementScreen() {
     return (
       <View style={{ padding: 16 }}>
         <Notice>Yayımlanmış yerleşim yok.</Notice>
+        <Button
+          onPress={() =>
+            router.navigate({
+              pathname: '/records',
+              params: { screen: 'plan-editor' },
+            })
+          }
+        >
+          Plan oluştur
+        </Button>
       </View>
     );
   const floor =
@@ -221,6 +231,32 @@ export default function PlacementScreen() {
         <Text accessibilityRole="header" style={styles.pageTitle}>
           Yerleşim
         </Text>
+        <View style={local.row}>
+          <Button
+            outline
+            icon="edit-2"
+            onPress={() =>
+              openOperation({
+                pathname: '/records',
+                params: { screen: 'plan-editor' },
+              })
+            }
+          >
+            Planı düzenle
+          </Button>
+          <Button
+            outline
+            icon="layers"
+            onPress={() =>
+              openOperation({
+                pathname: '/records',
+                params: { screen: 'tank-groups' },
+              })
+            }
+          >
+            Set grupları
+          </Button>
+        </View>
         <View style={local.row}>
           <Choice
             label="Kat seç"

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Text, View, Alert } from 'react-native';
+import { Text, View } from 'react-native';
 import Svg, { Polygon, Rect, G, Text as Label } from 'react-native-svg';
+import { confirmAction } from './confirm';
 import { getTestAuth } from '../../config/firebase';
 import { useDataV2 } from './data';
 import { Btn, Card, Choice, Dialog, Field, ui } from './ui';
@@ -26,6 +27,7 @@ import {
   autoPlaceTank,
   nextCode,
   areas,
+  removeGeometry,
 } from '../utils/layout';
 import type { Draft, Plan, Zone, Placement } from '../types/layout';
 type Close = { onClose: () => void };
@@ -94,7 +96,7 @@ export function Groups({ onClose }: Close) {
             label="Etiketleri uygula"
             disabled={busy}
             onPress={() =>
-              Alert.alert(
+              confirmAction(
                 'Numaralandırma',
                 'Önizlemedeki tüm bölüm adları güncellenecek.',
                 [{ text: 'Vazgeç' }, { text: 'Uygula', onPress: apply }],
@@ -162,6 +164,10 @@ const actions = [
   ['shelf', 'Raf ekle'],
   ['tank', 'Tank ekle'],
   ['door', 'Kapı ekle'],
+  ['remove-rack', 'Seti plandan kaldır'],
+  ['remove-tank', 'Tankı plandan kaldır'],
+  ['remove-room', 'Alanı plandan kaldır'],
+  ['remove-floor', 'Katı plandan kaldır'],
 ];
 export function PlanEditor({ onClose }: Close) {
   const d = useDataV2(),
@@ -174,6 +180,7 @@ export function PlanEditor({ onClose }: Close) {
     [floor, setFloor] = useState(''),
     [room, setRoom] = useState(''),
     [rack, setRack] = useState(''),
+    [tank, setTank] = useState(''),
     [action, setAction] = useState(''),
     [name, setName] = useState(''),
     [prefix, setPrefix] = useState(''),
@@ -220,6 +227,8 @@ export function PlanEditor({ onClose }: Close) {
     r = rooms.find((x) => x.id === room) || rooms[0],
     racks = plan.racks.filter((x) => x.roomId === r?.id),
     a = racks.find((x) => x.id === rack) || racks[0],
+    tankOptions = plan.tanks.filter((t) => t.rackId === a?.id),
+    selectedTank = tankOptions.find((t) => t.id === tank) || tankOptions[0],
     bounds = extent(r?.outline || []);
   const defaults: Record<string, string> = {
     x: '0',
@@ -267,8 +276,8 @@ export function PlanEditor({ onClose }: Close) {
   function change() {
     if (!draft) return;
     try {
-      const p: Plan = JSON.parse(JSON.stringify(plan)),
-        id = newId();
+      let p: Plan = JSON.parse(JSON.stringify(plan));
+      const id = newId();
       const n = (k: string, integer = false) =>
         parseNumber(values[k] ?? defaults[k], integer);
       const signed = (k: string) => {
@@ -348,7 +357,12 @@ export function PlanEditor({ onClose }: Close) {
         };
         autoPlaceTank(p, a, t);
         p.tanks.push(t);
-      } else throw Error('İşlem seçin.');
+      } else if (action === 'remove-rack') p = removeGeometry(p, 'rack', a.id);
+      else if (action === 'remove-room') p = removeGeometry(p, 'room', r.id);
+      else if (action === 'remove-floor') p = removeGeometry(p, 'floor', f.id);
+      else if (action === 'remove-tank' && selectedTank)
+        p = removeGeometry(p, 'tank', selectedTank.id);
+      else throw Error('İşlem seçin.');
       validatePlan(p);
       p.racks.forEach((x) => checkRackCapacity(p, x));
       setUndo([...undo.slice(-9), plan]);
@@ -397,7 +411,7 @@ export function PlanEditor({ onClose }: Close) {
       busy={busy}
       onClose={() =>
         undo.length
-          ? Alert.alert(
+          ? confirmAction(
               'Kaydedilmemiş değişiklikler',
               'Taslağı kaydetmeden çıkılsın mı?',
               [{ text: 'Vazgeç' }, { text: 'Çık', onPress: onClose }],
@@ -491,7 +505,13 @@ export function PlanEditor({ onClose }: Close) {
             .filter(
               ([k]) =>
                 k === 'floor' ||
-                (k === 'room' ? f : ['rack', 'door'].includes(k) ? r : a),
+                (['room', 'remove-floor'].includes(k)
+                  ? f
+                  : ['rack', 'door', 'remove-room'].includes(k)
+                    ? r
+                    : k === 'remove-tank'
+                      ? tankOptions.length
+                      : a),
             )
             .map(([id, name]) => ({ id, name }))}
           onChange={select}
@@ -562,7 +582,35 @@ export function PlanEditor({ onClose }: Close) {
                 </>
               )}
             </View>
-            <Btn label="Taslağa işle" onPress={change} />
+            {action === 'remove-tank' && (
+              <Choice
+                label="Akvaryum"
+                options={tankOptions.map((t) => ({ id: t.id, name: t.code }))}
+                value={selectedTank?.id || ''}
+                onChange={setTank}
+              />
+            )}
+            {action.startsWith('remove-') && (
+              <Text style={ui.muted}>
+                Yalnızca çizimden kaldırılır. Kayıtlı akvaryum, balık ve
+                satışlar silinmez; taslak uygulanana kadar geri alabilirsin.
+              </Text>
+            )}
+            <Btn
+              label="Taslağa işle"
+              onPress={() =>
+                action.startsWith('remove-')
+                  ? confirmAction(
+                      'Plandan kaldır',
+                      'Bu konum taslaktan kaldırılacak.',
+                      [
+                        { text: 'Vazgeç', style: 'cancel' },
+                        { text: 'Kaldır', onPress: change },
+                      ],
+                    )
+                  : change()
+              }
+            />
           </Card>
         )}
         {!!error && <Text style={ui.error}>{error}</Text>}
@@ -589,7 +637,7 @@ export function PlanEditor({ onClose }: Close) {
             label="Planı uygula"
             disabled={busy || !!action || !plan.tanks.length}
             onPress={() =>
-              Alert.alert(
+              confirmAction(
                 'Yerleşimi uygula',
                 plan.tanks.length + ' fiziksel tank içeren plan yayınlanacak.',
                 [
