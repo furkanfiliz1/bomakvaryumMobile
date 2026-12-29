@@ -13,7 +13,7 @@ export function RecentActivities({ entries }: { entries: Entry[] }) {
     <Card style={local.card}>
       <View style={local.header}>
         <Text accessibilityRole="header" style={styles.label}>
-          Son işlemler
+          Son hareketler
         </Text>
         {entries.length > 0 && (
           <Pressable
@@ -23,7 +23,7 @@ export function RecentActivities({ entries }: { entries: Entry[] }) {
             style={local.action}
           >
             <Text style={local.actionText}>Tümünü gör</Text>
-            <Feather name="chevron-right" size={15} color={color.teal} />
+            <Feather name="chevron-right" size={15} color={color.ink} />
           </Pressable>
         )}
       </View>
@@ -37,7 +37,7 @@ export function RecentActivities({ entries }: { entries: Entry[] }) {
         <Text style={styles.muted}>Bu dönemde işlem yok.</Text>
       )}
       {expanded && (
-        <Panel title="Son işlemler" onClose={() => setExpanded(false)}>
+        <Panel title="Son hareketler" onClose={() => setExpanded(false)}>
           <FlatList
             data={entries}
             keyExtractor={(entry) => entry.id}
@@ -60,10 +60,9 @@ const local = StyleSheet.create({
     gap: 10,
   },
   action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 1 },
-  actionText: { color: color.teal, fontSize: 13, fontWeight: '600' },
+  actionText: { color: color.ink, fontSize: 13, fontWeight: '600' },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: color.edge,
-    marginLeft: 41,
   },
 });

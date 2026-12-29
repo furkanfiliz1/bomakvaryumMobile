@@ -34,6 +34,9 @@ export default function More() {
   const [error, setError] = useState(false);
   return (
     <Page>
+      <Text accessibilityRole="header" style={styles.pageTitle}>
+        Diğer
+      </Text>
       <Notice>
         Test oturumu · Soluk kutular sonraki ekranları gösteriyor.
       </Notice>
@@ -42,6 +45,7 @@ export default function More() {
           <Pressable
             key={item.name}
             accessibilityRole="button"
+            accessibilityLabel={item.name}
             disabled={!item.route}
             onPress={() => {
               if (item.route) router.navigate(item.route);
@@ -49,7 +53,7 @@ export default function More() {
             style={[local.cell, !item.route && { opacity: 0.55 }]}
           >
             <Card style={local.tile}>
-              <Feather name={item.icon} size={22} color={color.teal} />
+              <Feather name={item.icon} size={22} color={color.ink} />
               <Text style={styles.label}>{item.name}</Text>
             </Card>
           </Pressable>

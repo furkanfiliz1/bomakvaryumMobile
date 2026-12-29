@@ -13,13 +13,13 @@ import {
 } from 'react-native';
 
 export const color = {
-  background: '#f2f7fa',
+  background: '#f2f2f2',
   white: '#ffffff',
-  ink: '#102b3d',
-  muted: '#496675',
-  teal: '#006c99',
-  pale: '#e5f3fa',
-  edge: '#d9e6ed',
+  ink: '#171717',
+  muted: '#595959',
+  teal: '#23574b',
+  pale: '#ededed',
+  edge: '#dedede',
   amber: '#965600',
   amberBg: '#fff4da',
   error: '#9a362d',
@@ -80,10 +80,10 @@ export function Button({
         <Feather
           name={icon}
           size={16}
-          color={outline ? color.teal : color.white}
+          color={outline ? color.ink : color.white}
         />
       )}
-      <Text style={[styles.buttonText, outline && { color: color.teal }]}>
+      <Text style={[styles.buttonText, outline && { color: color.ink }]}>
         {children}
       </Text>
     </Pressable>
@@ -181,13 +181,13 @@ export function Segments<T extends string>({
 
 export const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.background },
-  contents: { padding: 16, paddingBottom: 24, alignItems: 'center' },
+  contents: { padding: 14, paddingBottom: 24, alignItems: 'center' },
   column: {
     alignSelf: 'stretch',
     maxWidth: 740,
     width: '100%',
     marginHorizontal: 'auto',
-    gap: 14,
+    gap: 11,
   },
   card: {
     backgroundColor: color.white,
@@ -206,7 +206,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: 7,
-    backgroundColor: color.teal,
+    backgroundColor: color.ink,
   },
   outline: {
     backgroundColor: color.white,
@@ -215,6 +215,12 @@ export const styles = StyleSheet.create({
   },
   buttonText: { fontSize: 14, fontWeight: '700', color: color.white },
   heading: { color: color.ink, fontSize: 20, fontWeight: '700' },
+  pageTitle: {
+    color: color.ink,
+    fontSize: 27,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
   label: { color: color.ink, fontSize: 14, fontWeight: '600' },
   muted: { color: color.muted, fontSize: 13, lineHeight: 19 },
   notice: {
@@ -238,7 +244,7 @@ export const styles = StyleSheet.create({
     padding: 3,
     gap: 3,
     borderRadius: 9,
-    backgroundColor: '#eaf1f5',
+    backgroundColor: color.pale,
   },
   segment: {
     flex: 1,

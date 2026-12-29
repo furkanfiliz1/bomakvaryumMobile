@@ -23,7 +23,7 @@ export function FormSelect({
       <Text numberOfLines={2} style={local.value}>
         {value || 'Seç'}
       </Text>
-      <Feather name="chevron-right" size={16} color={color.teal} />
+      <Feather name="chevron-right" size={16} color={color.muted} />
     </Pressable>
   );
 }
@@ -50,7 +50,7 @@ const local = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     textAlign: 'right',
-    color: color.teal,
+    color: color.ink,
     fontWeight: '600',
     fontSize: 14,
   },

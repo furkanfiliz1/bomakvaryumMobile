@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import {
   displayDate,
   inPeriod,
@@ -110,33 +109,6 @@ export default function Cash() {
   );
   const balanceCard = (
     <View style={local.balance}>
-      <View
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-        accessible={false}
-      >
-        <Svg width="100%" height="100%">
-          <Defs>
-            <LinearGradient
-              id="cash-balance"
-              x1="0%"
-              y1="100%"
-              x2="100%"
-              y2="0%"
-            >
-              <Stop offset="0%" stopColor="#f9fcfd" />
-              <Stop offset="100%" stopColor="#daeff0" />
-            </LinearGradient>
-          </Defs>
-          <Rect
-            x="0"
-            y="0"
-            width="100%"
-            height="100%"
-            fill="url(#cash-balance)"
-          />
-        </Svg>
-      </View>
       <Text style={styles.muted}>Ana kasa · Tüm dönemler</Text>
       <Text style={local.amount}>{money(balance)}</Text>
     </View>
@@ -268,7 +240,7 @@ const local = StyleSheet.create({
     padding: 14,
     overflow: 'hidden',
     gap: 3,
-    backgroundColor: '#eaf5f5',
+    backgroundColor: color.white,
   },
   amount: {
     color: color.ink,

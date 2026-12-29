@@ -27,7 +27,7 @@ export function ListHeading({
   return (
     <View style={local.line}>
       <View style={local.grow}>
-        <Text accessibilityRole="header" style={styles.heading}>
+        <Text accessibilityRole="header" style={styles.pageTitle}>
           {title}
         </Text>
         <Text style={styles.muted}>{subtitle}</Text>
@@ -41,7 +41,7 @@ export function ListHeading({
         <Feather
           name={analysis ? 'list' : 'pie-chart'}
           size={20}
-          color={color.teal}
+          color={color.ink}
         />
       </Pressable>
       {onAdd && (
@@ -101,7 +101,7 @@ export function ListToolbar({
         <Text style={[styles.label, local.selectLabel]} numberOfLines={1}>
           {selected}
         </Text>
-        <Feather name="chevron-down" size={15} color={color.teal} />
+        <Feather name="chevron-down" size={15} color={color.muted} />
       </Pressable>
       <FilterIcon count={filterCount} onPress={onFilters} />
       {open && (
@@ -136,7 +136,7 @@ export function FilterIcon({
       onPress={onPress}
       style={[local.control, local.icon, count > 0 && local.active]}
     >
-      <Feather name="sliders" size={17} color={color.teal} />
+      <Feather name="sliders" size={17} color={color.ink} />
       {count > 0 && <View style={local.dot} />}
     </Pressable>
   );
@@ -255,7 +255,7 @@ const local = StyleSheet.create({
     gap: 6,
   },
   select: { maxWidth: '37%' },
-  selectLabel: { flexShrink: 1, color: color.teal },
+  selectLabel: { flexShrink: 1, color: color.ink },
   input: {
     flex: 1,
     minWidth: 0,
@@ -318,6 +318,6 @@ const local = StyleSheet.create({
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  positive: { color: '#08796d' },
+  positive: { color: color.teal },
   warning: { color: color.amber },
 });
