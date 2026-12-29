@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Bom Akvaryum Pilot",
+    "slug": "bom-akvaryum-pilot",
+    "scheme": "bom-akvaryum-pilot",
+    "ios": { "bundleIdentifier": "com.bomakvaryum.expopilot" },
+    "android": { "package": "com.bomakvaryum.expopilot" },
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": ["expo-router"]
+  }
+}
