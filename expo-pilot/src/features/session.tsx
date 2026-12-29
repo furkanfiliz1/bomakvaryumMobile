@@ -26,9 +26,8 @@ import type { Published } from '../../../src/v2/types/layout';
 import type { Tank, TankStock } from '../../../src/v2/types/tank';
 import type { BreedingPair, FryBatch } from '../../../src/v2/types/breeding';
 import type { dashboardFinance } from '../../../src/v2/utils/mobileDashboard';
-import { sampleData } from './fixture';
-import { appendDemoPair, type DemoPairInput } from './demoPairs';
-import { appendDemoSpawn, type DemoSpawnInput } from './demoSpawn';
+import type { SpawnInput } from './spawnOptions';
+import { startTestSpawn } from './testSpawn';
 
 export type PilotData = {
   published?: Published;
@@ -37,8 +36,9 @@ export type PilotData = {
   batches: FryBatch[];
   pairs: BreedingPair[];
   finance: Parameters<typeof dashboardFinance>[0];
+  fishes?: { id: string; name: string }[];
 };
-type Session = { kind: 'demo' } | { kind: 'test'; user: User };
+type Session = { user: User };
 type PilotSession = {
   session: Session | null;
   authReady: boolean;
@@ -46,11 +46,10 @@ type PilotSession = {
   data: PilotData | null;
   dataError: string | null;
   login: (email: string, password: string) => Promise<void>;
-  preview: () => void;
   logout: () => Promise<void>;
   refresh: () => void;
-  saveDemoSpawn: (input: DemoSpawnInput) => void;
-  saveDemoPair: (input: DemoPairInput) => void;
+  newSpawnId: () => string;
+  saveSpawn: (id: string, input: SpawnInput) => Promise<void>;
 };
 const Context = createContext<PilotSession | null>(null);
 const apiKey = process.env.EXPO_PUBLIC_BOM_TEST_API_KEY;
@@ -93,6 +92,7 @@ async function fetchPilotData(): Promise<PilotData> {
     payments,
     purchases,
     cash,
+    fishes,
   ] = await Promise.all([
     inventory ? read<Tank>('tanks', inventory) : Promise.resolve([]),
     inventory ? read<TankStock>('tankStocks', inventory) : Promise.resolve([]),
@@ -103,21 +103,37 @@ async function fetchPilotData(): Promise<PilotData> {
     read<PilotData['finance']['payments'][number]>('collections'),
     read<PilotData['finance']['purchases'][number]>('purchases'),
     read<PilotData['finance']['cash'][number]>('cash_transactions'),
+    read<{ id: string; name: string }>('fishes'),
   ]);
   const ids = new Set(published?.plan.tanks.map((tank) => tank.id));
-  const currentTanks = tanks.filter((tank) => tank.id && ids.has(tank.id));
+  const currentTanks = tanks
+    .filter((tank) => tank.id && ids.has(tank.id))
+    .map((tank) => ({
+      ...tank,
+      name: tank.name || tank.code || tank.id!,
+      code: tank.code || tank.name || tank.id!,
+      isActive: tank.isActive !== false && !tank.archived,
+    }));
   const active = new Set(
     currentTanks
       .filter((tank) => tank.isActive !== false && !tank.archived)
       .map((tank) => tank.id),
   );
+  const fishNames = new Map(fishes.map((fish) => [fish.id, fish.name]));
   return {
     published,
     tanks: currentTanks,
-    stocks: stocks.filter((stock) => active.has(stock.tankId)),
+    stocks: stocks
+      .filter((stock) => active.has(stock.tankId))
+      .map((stock) => ({
+        ...stock,
+        quantity: Number(stock.quantity || 0),
+        fishTypeName: stock.fishTypeName || fishNames.get(stock.fishTypeId),
+      })),
     batches,
     pairs,
     finance: { sales, expenses, payments, purchases, cash },
+    fishes,
   };
 }
 
@@ -131,7 +147,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () =>
       auth
         ? onAuthStateChanged(auth, (user) => {
-            setSession(user ? { kind: 'test', user } : null);
+            setSession(user ? { user } : null);
             setAuthReady(true);
           })
         : undefined,
@@ -141,8 +157,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let mounted = true;
     setData(null);
     setDataError(null);
-    if (session?.kind === 'demo') setData(sampleData());
-    if (session?.kind === 'test')
+    if (session)
       fetchPilotData().then(
         (next) => {
           if (mounted) setData(next);
@@ -173,23 +188,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             email,
             password,
           );
-          setSession({ kind: 'test', user: result.user });
+          setSession({ user: result.user });
         },
-        preview: () => setSession({ kind: 'demo' }),
         async logout() {
-          if (session?.kind === 'test' && auth) await firebaseSignOut(auth);
+          if (auth) await firebaseSignOut(auth);
           setData(null);
           setSession(null);
         },
-        saveDemoPair(input) {
-          if (session?.kind !== 'demo' || !data)
-            throw Error('Örnek oturum gerekli.');
-          setData(appendDemoPair(data, input));
+        newSpawnId() {
+          if (!app) throw Error('Test bağlantısı eksik.');
+          return doc(collection(getFirestore(app), 'fryBatches')).id;
         },
-        saveDemoSpawn(input) {
-          if (session?.kind !== 'demo' || !data)
-            throw Error('Örnek oturum gerekli.');
-          setData(appendDemoSpawn(data, input));
+        async saveSpawn(id, input) {
+          if (!session || !data) throw Error('Oturum gerekli.');
+          if (!app || !auth?.currentUser)
+            throw Error('Test hesabıyla tekrar giriş yap.');
+          await startTestSpawn(getFirestore(app), id, input);
+          setRevision((value) => value + 1);
         },
         refresh: () => setRevision((value) => value + 1),
       }}

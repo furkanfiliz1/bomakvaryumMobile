@@ -15,7 +15,7 @@ import { Button, Card, color, Logo, styles } from '../components/ui';
 import { usePilot } from '../features/session';
 
 export default function Login() {
-  const { login, preview, testConfigured } = usePilot();
+  const { login, testConfigured } = usePilot();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
@@ -108,9 +108,6 @@ export default function Login() {
                 Test hesabı bağlantısı yapılandırılmadı.
               </Text>
             )}
-            <Button outline onPress={preview} disabled={busy}>
-              Örnek verilerle aç
-            </Button>
           </Card>
         </ScrollView>
       </KeyboardAvoidingView>

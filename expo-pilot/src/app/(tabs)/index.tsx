@@ -40,12 +40,12 @@ const sections = [
 ] as const;
 const quickLinks = [
   { id: '/placement', name: 'Yerleşimi aç' },
+  { id: '/tanks', name: 'Tank listesini aç' },
   { id: '/stock', name: 'Güncel stoku gör' },
   { id: '/more', name: 'Diğer menüsü' },
 ] as const;
 export default function Dashboard() {
-  const { data, dataError, session, refresh, testConfigured, logout } =
-    usePilot();
+  const { data, dataError, refresh } = usePilot();
   const [section, setSection] =
     useState<(typeof sections)[number]['value']>('overview');
   const [period, setPeriod] = useState('all');
@@ -88,28 +88,13 @@ export default function Dashboard() {
   ];
   return (
     <Page>
-      {spawnSaved && <Notice>Örnek yumurta kaydedildi.</Notice>}
+      {spawnSaved && <Notice>Yumurta test envanterine kaydedildi.</Notice>}
       <View style={{ gap: 3 }}>
         <Text accessibilityRole="header" style={local.title}>
           Genel bakış
         </Text>
         <Text style={styles.muted}>Bom Akvaryum · İşletme özeti</Text>
       </View>
-      {session?.kind === 'demo' && (
-        <View style={local.between}>
-          <Notice>Örnek veriler</Notice>
-          {testConfigured && (
-            <Button
-              outline
-              onPress={() => {
-                void logout();
-              }}
-            >
-              Test hesabıyla giriş
-            </Button>
-          )}
-        </View>
-      )}
       <View style={local.actions}>
         {section !== 'stock' && (
           <View style={{ flex: 1, maxWidth: 180 }}>
@@ -294,11 +279,10 @@ export default function Dashboard() {
         >
           {panel === 'quick' ? (
             <OptionList
-              options={
-                session?.kind === 'demo'
-                  ? [{ id: 'spawn', name: 'Çiftten yavru al' }, ...quickLinks]
-                  : [...quickLinks]
-              }
+              options={[
+                { id: 'spawn', name: 'Çiftten yavru al' },
+                ...quickLinks,
+              ]}
               onChange={(id) => {
                 if (id === 'spawn') {
                   setSpawnSaved(false);
@@ -379,10 +363,5 @@ const local = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
-  },
-  between: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
 });

@@ -14,15 +14,15 @@ function Header({ title }: { title: string }) {
   const links = [
     { id: '/', name: 'Genel bakış' },
     { id: '/placement', name: 'Yerleşim' },
+    { id: '/tanks', name: 'Tanklar' },
     { id: '/stock', name: 'Stok' },
     { id: '/more', name: 'Diğer' },
   ] as const;
-  const initials =
-    session?.kind === 'test'
-      ? (session.user.displayName?.trim() || session.user.email || 'Test')
-          .slice(0, 2)
-          .toLocaleUpperCase('tr')
-      : 'BA';
+  const initials = session
+    ? (session.user.displayName?.trim() || session.user.email || 'Test')
+        .slice(0, 2)
+        .toLocaleUpperCase('tr')
+    : 'BA';
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={local.safe}>
       <View style={local.header}>
@@ -119,9 +119,10 @@ export default function TabLayout() {
         options={{ title: 'Yerleşim', tabBarIcon: tabIcon('map') }}
       />
       <Tabs.Screen
-        name="stock"
-        options={{ title: 'Stok', tabBarIcon: tabIcon('box') }}
+        name="tanks"
+        options={{ title: 'Tanklar', tabBarIcon: tabIcon('database') }}
       />
+      <Tabs.Screen name="stock" options={{ title: 'Stok', href: null }} />
       <Tabs.Screen
         name="more/index"
         options={{ title: 'Diğer', tabBarIcon: tabIcon('grid') }}

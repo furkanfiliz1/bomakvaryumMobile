@@ -23,6 +23,7 @@ function isolatedStore() {
     startAfter: (snapshot) => ({ kind: 'cursor', snapshot }),
     collection: (_, n) => n,
     doc: (a, b, c) => (c ? a + '/' + b + '/' + c : b ? a + '/' + b : a + '/' + ++next),
+    serverTimestamp: () => new Date(),
     Timestamp: { now: () => new Date(), fromDate: (d) => d },
     getDoc: async (p) => snapshot(p),
     getDocs: async (request) => {

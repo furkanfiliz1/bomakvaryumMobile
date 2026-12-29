@@ -7,9 +7,11 @@ npm ci
 npm run web
 ```
 
-Giriş ekranında **Örnek verilerle aç** seçeneği bağlantı ve hesap gerektirmez. Yerleşimde alt kattaki **D59–D60** setini açıp tanklar arasında geçiş yap. Üst kata geçince yavru odası görünür. 2D planda yakınlaştır, sürükle ve ortala. 3D önizleme aynı tank geometrisini döndürülebilir SVG projeksiyonunda gösterir.
+Pilot yalnızca `bomakvaryum-test` projesine bağlanır. Pages yayını mevcut test Firebase istemci yapılandırmasını alır. Yerelde çalıştırmak için `.env.example` dosyasını `.env.local` olarak kopyalayıp test Firebase web istemcisinin API anahtarı ve uygulama kimliğini gir. Web test hesabıyla giriş yap.
 
-Test hesabıyla okumak için `.env.example` dosyasını `.env.local` olarak kopyalayıp mevcut `bomakvaryum-test` Firebase web istemcisinin API anahtarı ve uygulama kimliğini gir. Proje sabit olarak `bomakvaryum-test` seçilir. Firebase test oturumu salt okunur. Örnek oturumda D57 gibi boş bir tanka damızlık çift kaydedilebilir. Kayıt yalnızca açık örnek oturumda tutulur. Tank işlemleri, tam 3D gezinti ve yerleşim düzenleme sonraki geliştirme adımlarındadır.
+- **Tanklar** sekmesinde tank veya bölüm ara, oda ve doluluk filtresini kullan. Sağ üstteki grafik simgesi fiziksel tank ve bölüm doluluğunu oda bazında açar.
+- **Hızlı işlem → Çiftten yavru al** ile test envanterine yumurta kaydı gir. Kendi akvaryumu seçildiğinde kaydı damızlık çiftin mevcut bölümüne yazar. Fayans seçildiğinde hedef bölüm seçilir.
+- Yerleşim 2D planı ve döndürülebilir 3D önizlemeyi gösterir. Tam 3D gezinti ve yerleşim düzenleme sonraki adımlardır.
 
 ```bash
 npm run typecheck

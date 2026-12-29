@@ -15,6 +15,7 @@ import { usePilot } from '../../../features/session';
 
 const items: { name: string; icon: IconName; route?: Href }[] = [
   { name: 'Yerleşim', icon: 'map', route: '/placement' },
+  { name: 'Tanklar', icon: 'database', route: '/tanks' },
   { name: 'Güncel stok', icon: 'box', route: '/stock' },
   { name: 'Satışlar', icon: 'shopping-cart' },
   { name: 'Balık alışları', icon: 'shopping-bag' },
@@ -28,13 +29,12 @@ const items: { name: string; icon: IconName; route?: Href }[] = [
 
 export default function More() {
   const router = useRouter();
-  const { logout, session } = usePilot();
+  const { logout } = usePilot();
   const [error, setError] = useState(false);
   return (
     <Page>
       <Notice>
-        {session?.kind === 'demo' ? 'Örnek oturum' : 'Test oturumu'} · Soluk
-        kutular sonraki ekranları gösteriyor.
+        Test oturumu · Soluk kutular sonraki ekranları gösteriyor.
       </Notice>
       <View style={local.grid}>
         {items.map((item) => (
