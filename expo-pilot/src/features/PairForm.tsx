@@ -1,4 +1,3 @@
-import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import {
   Keyboard,
@@ -7,9 +6,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View,
 } from 'react-native';
 import { OptionList, Panel } from '../components/choice';
+import { FormSelect, fieldStyle } from '../components/FormSelect';
 import { Button, color, styles } from '../components/ui';
 import { demoFish, emptyLocations } from './demoPairs';
 import { usePilot } from './session';
@@ -108,16 +107,11 @@ export function PairForm({
             <Text style={styles.muted}>
               Örnek kayıt, yalnızca bu oturumda görünür.
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tank / bölüm"
+            <FormSelect
+              label={labels.tank}
+              value={names.tank}
               onPress={() => setField('tank')}
-              style={local.row}
-            >
-              <Text style={styles.label}>Tank / bölüm</Text>
-              <Text style={local.value}>{names.tank || 'Seç'}</Text>
-              <Feather name="chevron-right" size={17} color={color.teal} />
-            </Pressable>
+            />
             <Text style={styles.label}>Çift kodu</Text>
             <TextInput
               accessibilityLabel="Çift kodu"
@@ -129,20 +123,15 @@ export function PairForm({
                 setCode(next);
                 setError('');
               }}
-              style={local.input}
+              style={fieldStyle}
             />
             {(['male', 'female'] as const).map((key) => (
-              <Pressable
+              <FormSelect
                 key={key}
-                accessibilityRole="button"
-                accessibilityLabel={labels[key]}
+                label={labels[key]}
+                value={names[key]}
                 onPress={() => setField(key)}
-                style={local.row}
-              >
-                <Text style={styles.label}>{labels[key]}</Text>
-                <Text style={local.value}>{names[key] || 'Seç'}</Text>
-                <Feather name="chevron-right" size={17} color={color.teal} />
-              </Pressable>
+              />
             ))}
             {male && !female && (
               <Pressable
@@ -172,30 +161,6 @@ export function PairForm({
 }
 
 const local = StyleSheet.create({
-  row: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: color.edge,
-  },
-  value: {
-    flex: 1,
-    textAlign: 'right',
-    color: color.teal,
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  input: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: color.edge,
-    borderRadius: 8,
-    color: color.ink,
-    fontSize: 16,
-  },
   copy: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end' },
   link: { color: color.teal, fontSize: 14, fontWeight: '600' },
 });

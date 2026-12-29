@@ -65,7 +65,9 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={
+        label ?? (typeof children === 'string' ? children : undefined)
+      }
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [

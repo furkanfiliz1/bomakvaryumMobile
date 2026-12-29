@@ -28,6 +28,7 @@ import type { BreedingPair, FryBatch } from '../../../src/v2/types/breeding';
 import type { dashboardFinance } from '../../../src/v2/utils/mobileDashboard';
 import { sampleData } from './fixture';
 import { appendDemoPair, type DemoPairInput } from './demoPairs';
+import { appendDemoSpawn, type DemoSpawnInput } from './demoSpawn';
 
 export type PilotData = {
   published?: Published;
@@ -48,6 +49,7 @@ type PilotSession = {
   preview: () => void;
   logout: () => Promise<void>;
   refresh: () => void;
+  saveDemoSpawn: (input: DemoSpawnInput) => void;
   saveDemoPair: (input: DemoPairInput) => void;
 };
 const Context = createContext<PilotSession | null>(null);
@@ -183,6 +185,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (session?.kind !== 'demo' || !data)
             throw Error('Örnek oturum gerekli.');
           setData(appendDemoPair(data, input));
+        },
+        saveDemoSpawn(input) {
+          if (session?.kind !== 'demo' || !data)
+            throw Error('Örnek oturum gerekli.');
+          setData(appendDemoSpawn(data, input));
         },
         refresh: () => setRevision((value) => value + 1),
       }}

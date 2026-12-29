@@ -12,11 +12,13 @@ import {
   number,
   Page,
   styles,
-  type IconName,
 } from '../../components/ui';
+import { MetricCard } from '../../components/MetricCard';
 import { Choice, OptionList, Panel } from '../../components/choice';
 import { usePilot } from '../../features/session';
 import { TrendChart } from '../../features/TrendChart';
+import { RecentActivities } from '../../features/RecentActivities';
+import { SpawnForm } from '../../features/SpawnForm';
 import {
   dashboardEggs,
   dashboardFinance,
@@ -41,67 +43,16 @@ const quickLinks = [
   { id: '/stock', name: 'Güncel stoku gör' },
   { id: '/more', name: 'Diğer menüsü' },
 ] as const;
-const tones = {
-  teal: { ink: color.teal, bg: color.pale },
-  orange: { ink: '#ac5a34', bg: '#f9eee9' },
-  violet: { ink: '#6446ad', bg: '#f0edfa' },
-};
-
-function Metric({
-  label,
-  value,
-  detail,
-  icon,
-  tone = 'teal',
-  onPress,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  icon: IconName;
-  tone?: keyof typeof tones;
-  onPress?: () => void;
-}) {
-  const palette = tones[tone];
-  const content = (
-    <Card style={local.metric}>
-      <View style={local.metricTop}>
-        <View style={[local.icon, { backgroundColor: palette.bg }]}>
-          <Feather name={icon} size={16} color={palette.ink} />
-        </View>
-        <Text style={[styles.muted, { flex: 1 }]}>{label}</Text>
-        {onPress && (
-          <Feather name="arrow-up-right" size={13} color={color.muted} />
-        )}
-      </View>
-      <Text style={local.amount} adjustsFontSizeToFit numberOfLines={1}>
-        {value}
-      </Text>
-      <Text style={local.small}>{detail}</Text>
-    </Card>
-  );
-  return onPress ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={local.cell}
-      onPress={onPress}
-    >
-      {content}
-    </Pressable>
-  ) : (
-    <View style={local.cell}>{content}</View>
-  );
-}
-
 export default function Dashboard() {
   const { data, dataError, session, refresh, testConfigured, logout } =
     usePilot();
   const [section, setSection] =
     useState<(typeof sections)[number]['value']>('overview');
   const [period, setPeriod] = useState('all');
-  const [panel, setPanel] = useState<'quick' | 'expenses' | null>(null);
-  const [allRecent, setAllRecent] = useState(false);
+  const [panel, setPanel] = useState<'quick' | 'expenses' | 'spawn' | null>(
+    null,
+  );
+  const [spawnSaved, setSpawnSaved] = useState(false);
   const router = useRouter();
   if (dataError)
     return (
@@ -137,6 +88,7 @@ export default function Dashboard() {
   ];
   return (
     <Page>
+      {spawnSaved && <Notice>Örnek yumurta kaydedildi.</Notice>}
       <View style={{ gap: 3 }}>
         <Text accessibilityRole="header" style={local.title}>
           Genel bakış
@@ -169,7 +121,6 @@ export default function Dashboard() {
             />
           </View>
         )}
-        <View style={{ flex: 1 }} />
         <Button icon="plus" onPress={() => setPanel('quick')}>
           Hızlı işlem
         </Button>
@@ -223,7 +174,7 @@ export default function Dashboard() {
       {(section === 'overview' || section === 'finance') && (
         <>
           <View style={local.grid}>
-            <Metric
+            <MetricCard
               label="Satış"
               value={money(finance.revenue)}
               detail={finance.salesCount + ' satış'}
@@ -232,20 +183,20 @@ export default function Dashboard() {
                 section === 'overview' ? () => setSection('finance') : undefined
               }
             />
-            <Metric
+            <MetricCard
               label="Tahsilat"
               value={money(finance.collected)}
               detail={finance.paymentCount + ' tahsilat'}
               icon="shopping-cart"
             />
-            <Metric
+            <MetricCard
               label="Gider"
               value={money(finance.expense)}
               detail={finance.expenseCount + ' gider'}
               icon="trending-down"
               tone="orange"
             />
-            <Metric
+            <MetricCard
               label="Ana kasa"
               value={money(finance.balance)}
               detail="Tüm dönemler"
@@ -272,48 +223,24 @@ export default function Dashboard() {
               </Button>
             </Card>
           )}
-          <Card>
-            <View style={local.between}>
-              <Text style={styles.label}>Son hareketler</Text>
-              {finance.recent.length > 4 && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setAllRecent(!allRecent)}
-                  style={local.linkHit}
-                >
-                  <Text style={local.link}>
-                    {allRecent ? 'Daha az göster' : 'Tümünü gör →'}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-            {finance.recent.slice(0, allRecent ? undefined : 4).map((entry) => (
-              <View key={entry.id} style={local.entry}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text numberOfLines={1} style={styles.label}>
-                    {entry.type} · {entry.label}
-                  </Text>
-                  <Text style={local.small}>{displayDate(entry.date)}</Text>
-                </View>
-                <Text style={styles.label}>{money(entry.amount)}</Text>
-              </View>
-            ))}
-            {!finance.recent.length && (
-              <Text style={styles.muted}>Bu dönemde hareket yok.</Text>
-            )}
-          </Card>
+          <RecentActivities
+            entries={finance.recent.map(({ date, ...entry }) => ({
+              ...entry,
+              dateLabel: displayDate(date),
+            }))}
+          />
         </>
       )}
       {section === 'stock' && (
         <>
           <View style={local.grid}>
-            <Metric
+            <MetricCard
               label="Net adet"
               value={number(stock.exact)}
               detail="Güncel envanter"
               icon="check-square"
             />
-            <Metric
+            <MetricCard
               label="Tahmini adet"
               value={number(stock.estimated)}
               detail="Güncel envanter"
@@ -328,13 +255,13 @@ export default function Dashboard() {
       {section === 'production' && (
         <>
           <View style={local.grid}>
-            <Metric
+            <MetricCard
               label="Yumurta kaydı"
               value={number(eggs.events)}
               detail="Seçili dönem"
               icon="clipboard"
             />
-            <Metric
+            <MetricCard
               label="Sayılan yumurta"
               value={number(eggs.exact)}
               detail="Seçili dönem"
@@ -350,15 +277,34 @@ export default function Dashboard() {
           </Button>
         </>
       )}
-      {panel && (
+      {panel === 'spawn' && (
+        <SpawnForm
+          onClose={() => setPanel(null)}
+          onSaved={() => {
+            setPanel(null);
+            setSpawnSaved(true);
+            setSection('production');
+          }}
+        />
+      )}
+      {panel && panel !== 'spawn' && (
         <Panel
           title={panel === 'quick' ? 'Hızlı işlem' : 'Eksik giderler'}
           onClose={() => setPanel(null)}
         >
           {panel === 'quick' ? (
             <OptionList
-              options={[...quickLinks]}
+              options={
+                session?.kind === 'demo'
+                  ? [{ id: 'spawn', name: 'Çiftten yavru al' }, ...quickLinks]
+                  : [...quickLinks]
+              }
               onChange={(id) => {
+                if (id === 'spawn') {
+                  setSpawnSaved(false);
+                  setPanel('spawn');
+                  return;
+                }
                 const link = quickLinks.find((item) => item.id === id);
                 setPanel(null);
                 if (link) router.navigate(link.id);
@@ -384,7 +330,12 @@ const local = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.5,
   },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    justifyContent: 'space-between',
+  },
   tabs: {
     flexDirection: 'row',
     gap: 12,
@@ -423,42 +374,15 @@ const local = StyleSheet.create({
   },
   alertText: { color: color.amber, fontSize: 13, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  cell: { flexBasis: '47%', flexGrow: 1, minWidth: 110 },
-  metric: {
-    minHeight: 111,
-    justifyContent: 'center',
-    gap: 5,
-    padding: 11,
-    borderRadius: 14,
-  },
-  metricTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  icon: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   amount: {
     color: color.ink,
     fontSize: 18,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
-  small: { color: color.muted, fontSize: 11 },
   between: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  linkHit: { minHeight: 40, justifyContent: 'center' },
-  link: { color: color.teal, fontWeight: '600' },
-  entry: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-    gap: 10,
-    borderTopWidth: 1,
-    borderTopColor: color.edge,
   },
 });
