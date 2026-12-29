@@ -8,7 +8,7 @@ const moneyAxis = new Intl.NumberFormat('tr-TR', {
   maximumFractionDigits: 1,
 });
 const sales = color.teal;
-const expenses = color.amber;
+const expenses = color.error;
 const monthName = new Intl.DateTimeFormat('tr-TR', {
   month: 'short',
   timeZone: 'UTC',

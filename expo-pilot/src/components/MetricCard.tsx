@@ -7,18 +7,20 @@ export function MetricCard({
   value,
   detail,
   icon,
+  iconColor = color.ink,
   onPress,
 }: {
   label: string;
   value: string;
   detail: string;
   icon: IconName;
+  iconColor?: string;
   onPress?: () => void;
 }) {
   const content = (
     <Card style={local.metric}>
       <View style={local.metricTop}>
-        <Feather name={icon} size={16} color={color.ink} />
+        <Feather name={icon} size={16} color={iconColor} />
         <Text style={[styles.muted, { flex: 1 }]}>{label}</Text>
         {onPress && (
           <Feather name="arrow-up-right" size={13} color={color.muted} />
@@ -57,7 +59,7 @@ const local = StyleSheet.create({
   amount: {
     color: color.ink,
     fontSize: 21,
-    fontWeight: '800',
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   small: { color: color.muted, fontSize: 11 },

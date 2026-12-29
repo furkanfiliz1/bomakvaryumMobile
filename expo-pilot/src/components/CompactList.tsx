@@ -41,7 +41,7 @@ export function ListHeading({
         <Feather
           name={analysis ? 'list' : 'pie-chart'}
           size={20}
-          color={color.ink}
+          color={analysis ? color.ink : color.teal}
         />
       </Pressable>
       {onAdd && (
@@ -147,6 +147,7 @@ export function CompactRow({
   subtitle,
   value,
   detail,
+  marker,
   tone,
   onPress,
 }: {
@@ -154,6 +155,7 @@ export function CompactRow({
   subtitle?: string;
   value: string;
   detail?: string;
+  marker?: 'counted' | 'needs-count';
   tone?: 'positive' | 'warning' | 'neutral';
   onPress?: () => void;
 }) {
@@ -170,16 +172,26 @@ export function CompactRow({
         )}
       </View>
       <View style={local.rowEnd}>
-        <Text
-          style={[
-            local.value,
-            tone === 'positive' && local.positive,
-            tone === 'warning' && local.warning,
-          ]}
-        >
-          {value}
-        </Text>
-        {!!detail && <Text style={styles.muted}>{detail}</Text>}
+        <View style={local.valueLine}>
+          {marker && (
+            <View
+              style={[
+                local.statusDot,
+                marker === 'needs-count' && local.pendingDot,
+              ]}
+            />
+          )}
+          <Text
+            style={[
+              local.value,
+              tone === 'positive' && local.positive,
+              tone === 'warning' && local.warning,
+            ]}
+          >
+            {value}
+          </Text>
+        </View>
+        {!!detail && <Text style={local.rowDetail}>{detail}</Text>}
       </View>
       {onPress && (
         <Feather name="chevron-right" size={16} color={color.muted} />
@@ -310,12 +322,28 @@ const local = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
   },
-  rowTitle: { color: color.ink, fontSize: 15, fontWeight: '700' },
+  rowTitle: { color: color.ink, fontSize: 15, fontWeight: '600' },
   rowEnd: { alignItems: 'flex-end', maxWidth: '47%' },
+  valueLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  statusDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: color.teal,
+  },
+  pendingDot: { backgroundColor: color.amber },
+  rowDetail: {
+    color: color.muted,
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: 'right',
+  },
   value: {
     color: color.ink,
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
+    flexShrink: 1,
+    textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
   positive: { color: color.teal },

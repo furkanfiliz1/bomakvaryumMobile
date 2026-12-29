@@ -1,11 +1,19 @@
+import Feather from '@expo/vector-icons/Feather';
 import { StyleSheet, Text, View } from 'react-native';
-import { color, money, styles } from './ui';
+import { color, money, styles, type IconName } from './ui';
 
 export type ActivityRowProps = {
   type: string;
   label: string;
   amount: number;
   dateLabel: string;
+};
+
+const marks: Record<string, { icon: IconName; ink: string }> = {
+  Satış: { icon: 'trending-up', ink: color.teal },
+  Tahsilat: { icon: 'credit-card', ink: color.teal },
+  Gider: { icon: 'trending-down', ink: color.error },
+  Alış: { icon: 'shopping-bag', ink: color.error },
 };
 
 export function ActivityRow({
@@ -15,12 +23,14 @@ export function ActivityRow({
   dateLabel,
 }: ActivityRowProps) {
   const title = label ? type + ' · ' + label : type;
+  const mark = marks[type];
   return (
     <View
       style={local.row}
       accessible
       accessibilityLabel={`${title}, ${money(amount)}, ${dateLabel}`}
     >
+      {mark && <Feather name={mark.icon} size={17} color={mark.ink} />}
       <View style={local.content}>
         <Text numberOfLines={2} style={styles.label}>
           {title}
@@ -44,7 +54,7 @@ const local = StyleSheet.create({
   amount: {
     color: color.ink,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
 });

@@ -164,6 +164,7 @@ export default function Dashboard() {
               value={money(finance.revenue)}
               detail={finance.salesCount + ' satış'}
               icon="trending-up"
+              iconColor={color.teal}
               onPress={
                 section === 'overview' ? () => setSection('finance') : undefined
               }
@@ -173,12 +174,14 @@ export default function Dashboard() {
               value={money(finance.collected)}
               detail={finance.paymentCount + ' tahsilat'}
               icon="shopping-cart"
+              iconColor={color.teal}
             />
             <MetricCard
               label="Gider"
               value={money(finance.expense)}
               detail={finance.expenseCount + ' gider'}
               icon="trending-down"
+              iconColor={color.error}
               onPress={() => router.navigate('/expenses')}
             />
             <MetricCard
@@ -186,6 +189,7 @@ export default function Dashboard() {
               value={money(finance.balance)}
               detail="Tüm dönemler"
               icon="credit-card"
+              iconColor={color.teal}
               onPress={() => router.navigate('/cash')}
             />
           </View>
@@ -346,7 +350,7 @@ const local = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: color.white,
   },
-  alertText: { color: color.amber, fontSize: 13, fontWeight: '600' },
+  alertText: { color: color.ink, fontSize: 13, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   amount: {
     color: color.ink,

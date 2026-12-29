@@ -217,7 +217,7 @@ export default function Stock() {
               ]
                 .filter(Boolean)
                 .join(' · ')}
-              tone={row.unknown ? 'warning' : 'neutral'}
+              marker={row.unknown > 0 ? 'needs-count' : 'counted'}
               onPress={() => setSelected(row.id)}
             />
           )}
