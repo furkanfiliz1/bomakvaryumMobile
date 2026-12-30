@@ -1,3 +1,4 @@
+import { PairProductionPanel } from './PairProductionPanel';
 import { ColonyPairForm } from './ColonyPairForm';
 import { VisualTarget } from './VisualTarget';
 import { FryForm, PairManage, SpawnForm } from './BusinessScreens';
@@ -12,7 +13,7 @@ import {
 } from '../utils/partitions';
 import { changeDivider, newId } from '../services/layoutService';
 import React, { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, Pressable } from 'react-native';
 import { useDataV2, operationId } from './data';
 import { Btn, Card, Choice, Dialog, Field, Page, ui, money } from './ui';
 import { errorMessage, parseNumber, stocksInSection } from './model';
@@ -517,6 +518,7 @@ export function TankDetail({
   const stocks =
     tank && row.slot ? stocksInSection(current.stocks, tank, row.slot) : [];
   const [spawn, setSpawn] = useState<BreedingPair>();
+  const [expandedPair, setExpandedPair] = useState<string>();
   const [managedPair, setManagedPair] = useState<BreedingPair>();
   const [selectGradingSource, setSelectGradingSource] = useState(false);
   const [notice, setNotice] = useState('');
@@ -1015,9 +1017,14 @@ export function TankDetail({
           {localPairs.map(p => (
             <Card key={p.id}>
               <View style={ui.between}>
-                <Text style={[ui.label, { flex: 1 }]}>
-                  {p.maleFishName} / {p.femaleFishName}
-                </Text>
+                <Pressable
+                  style={{ flex: 1 }}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: expandedPair === p.id }}
+                  onPress={() => setExpandedPair(expandedPair === p.id ? undefined : p.id)}
+                >
+                  <Text style={ui.label}>{p.maleFishName} / {p.femaleFishName}</Text>
+                </Pressable>
                 <Text style={ui.heading}>2</Text>
               </View>
               <Text style={ui.muted}>
@@ -1050,10 +1057,10 @@ export function TankDetail({
                   />
                 )}
                 <Btn
-                  label="Çifti aç"
+                  label={expandedPair === p.id ? 'Çifti kapat' : 'Çifti aç'}
                   alt
                   disabled={busy}
-                  onPress={() => setManagedPair(p)}
+                  onPress={() => setExpandedPair(expandedPair === p.id ? undefined : p.id)}
                 />
                 <Btn
                   label="Çifti kaldır"
@@ -1074,6 +1081,12 @@ export function TankDetail({
                   }
                 />
               </View>
+              {expandedPair === p.id && (
+                <>
+                  <PairProductionPanel key={p.id} pairId={p.id} />
+                  <Btn alt label="Çift yönetimi" disabled={busy} onPress={() => setManagedPair(p)} />
+                </>
+              )}
             </Card>
           ))}
           {localBatches.map(b => (

@@ -137,6 +137,7 @@ export default function PlacementScreen() {
     item => item.floorId === floor?.id && item.kind === 'room',
   );
   const areas = plan.rooms.filter(item => item.floorId === floor?.id);
+  const floorArea = areas.find(item => item.id === roomId);
   const room = rooms.find(item => item.id === roomId) || rooms[0];
   const racks = plan.racks.filter(item => item.roomId === room?.id);
   const rack = racks.find(item => item.id === rackId);
@@ -149,13 +150,13 @@ export default function PlacementScreen() {
   const frontRack = rack || racks[0];
   const parts = record ? partitions(record) : [];
   const part = parts.find(item => item.id === partId) || parts[0];
-  function openRoom(id: string) {
+  function openRoom(id: string, showRoomPlan = false) {
     setRoom(id);
     setDetailOpen(false);
     setRack('');
     setTank('');
     setPart('');
-    setMode(current => (current === 'floor' ? '2D' : current));
+    setMode(current => showRoomPlan || current === 'floor' ? '2D' : current);
   }
   function openRack(id: string) {
     setRack(id);
@@ -249,10 +250,13 @@ export default function PlacementScreen() {
             }}
           />
           <Choice
-            label="Oda seç"
-            options={rooms}
-            value={room?.id}
-            onChange={openRoom}
+            label={mode === 'floor' ? 'Oda veya alan seç' : 'Oda seç'}
+            options={mode === 'floor' ? areas : rooms}
+            value={mode === 'floor' ? (floorArea?.id || room?.id) : room?.id}
+            onChange={(id) => {
+              if (rooms.some((item) => item.id === id)) openRoom(id, true);
+              else setRoom(id);
+            }}
           />
         </View>
         <Segments
@@ -301,7 +305,7 @@ export default function PlacementScreen() {
           <FloorOverview
             floor={floor}
             areas={areas}
-            roomId={room?.id}
+            roomId={floorArea?.id || room?.id}
             onRoom={openRoom}
           />
         ) : mode === 'front' ? (

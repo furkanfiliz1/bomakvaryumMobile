@@ -153,6 +153,10 @@ export const breedingService = {
     return snapshot.docs.map((d) => ({ ...d.data(), id: d.id }) as FryBatch);
   },
   getEvents: () => list<SpawnEvent>('spawnEvents'),
+  async getPairSpawnEvents(pairId: string) {
+    const snapshot = await getDocs(query(collection(db, 'spawnEvents'), where('pairId', '==', pairId)));
+    return snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as SpawnEvent);
+  },
   async getMovements(batchId: string) {
     const snapshot = await getDocs(query(collection(db, 'fryMovements'), where('batchId', '==', batchId)));
     return snapshot.docs.map((d) => ({ ...d.data(), id: d.id }) as FryMovement);
