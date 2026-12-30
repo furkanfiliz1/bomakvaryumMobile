@@ -86,8 +86,7 @@ export function ListToolbar({
   filterCount?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const selected =
-    options.find((option) => option.id === value)?.name || 'Tümü';
+  const selected = options.find(option => option.id === value)?.name || 'Tümü';
   return (
     <View style={local.line}>
       <View style={[local.control, local.grow]}>
@@ -122,7 +121,7 @@ export function ListToolbar({
           <OptionList
             options={options}
             value={value}
-            onChange={(next) => {
+            onChange={next => {
               onSelect(next);
               setOpen(false);
             }}
@@ -171,6 +170,7 @@ export function CompactRow({
   tone = 'neutral',
   onPress,
   actions = [],
+  maxShortcuts = 2,
 }: {
   title: string;
   subtitle?: string;
@@ -180,8 +180,9 @@ export function CompactRow({
   tone?: keyof typeof valueColors;
   onPress?: () => void;
   actions?: RowAction[];
+  maxShortcuts?: number;
 }) {
-  const shortcuts = actions.slice(0, 2);
+  const shortcuts = actions.slice(0, maxShortcuts);
   const content = (
     <>
       <View style={local.grow}>
@@ -233,7 +234,7 @@ export function CompactRow({
   return (
     <View style={local.rowWithActions}>
       <View style={local.grow}>{body}</View>
-      {shortcuts.map((action) => (
+      {shortcuts.map(action => (
         <Pressable
           key={action.label}
           accessibilityRole="button"

@@ -6,6 +6,7 @@ import { Button, color, Segments, styles } from '../components/ui';
 import { usePilot } from './session';
 import { pairChoices } from './spawnOptions';
 import { calendarDay } from '../../../src/v2/utils/reportPeriod';
+import { VisualTargetPicker } from '../../../src/v2/mobile/VisualTarget';
 import { fryTankOptions } from '../../../src/v2/utils/partitions';
 
 const sites = [
@@ -25,15 +26,26 @@ const titles = {
 export function SpawnForm({
   onClose,
   onSaved,
+  initialPairId,
+  embedded,
+  onBusy,
 }: {
   onClose: () => void;
   onSaved: () => void;
+  initialPairId?: string;
+  embedded?: boolean;
+  onBusy?: (busy: boolean) => void;
 }) {
   const { data, newSpawnId, saveSpawn } = usePilot();
   const operation = useRef<string | undefined>(undefined);
   const [field, setField] = useState<keyof typeof titles | null>(null);
-  const [pairId, setPairId] = useState('');
-  const [fishId, setFishId] = useState('');
+  const [pairId, setPairId] = useState(initialPairId || '');
+  const [fishId, setFishId] = useState(() => {
+    const initial = data?.pairs.find((pair) => pair.id === initialPairId);
+    return initial && initial.maleFishId === initial.femaleFishId
+      ? initial.maleFishId
+      : '';
+  });
   const [target, setTarget] = useState('');
   const [date, setDate] = useState(calendarDay(new Date()));
   const [quantity, setQuantity] = useState('');
@@ -75,6 +87,7 @@ export function SpawnForm({
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
+    onBusy?.(true);
     try {
       operation.current ??= newSpawnId();
       await saveSpawn(operation.current, {
@@ -87,6 +100,7 @@ export function SpawnForm({
         estimated: precision === 'estimated',
       });
       Keyboard.dismiss();
+      onBusy?.(false);
       onSaved();
     } catch (issue) {
       setError(
@@ -95,10 +109,11 @@ export function SpawnForm({
     } finally {
       saving.current = false;
       setBusy(false);
+      onBusy?.(false);
     }
   }
-  return (
-    <Panel title={field ? titles[field] : 'Çiftten yavru al'} onClose={close}>
+  const content = (
+    <>
       {field ? (
         <>
           <OptionList
@@ -134,11 +149,17 @@ export function SpawnForm({
             contentContainerStyle={{ gap: 8 }}
           >
             <Text style={styles.muted}>Kayıt test envanterine eklenir.</Text>
-            <FormSelect
-              label="Damızlık çift"
-              value={pairs.find((item) => item.id === pairId)?.name}
-              onPress={() => setField('pair')}
-            />
+            {embedded && pair ? (
+              <Text style={styles.label}>
+                {pair.maleFishName} / {pair.femaleFishName}
+              </Text>
+            ) : (
+              <FormSelect
+                label="Damızlık çift"
+                value={pairs.find((item) => item.id === pairId)?.name}
+                onPress={() => setField('pair')}
+              />
+            )}
             {pair && (
               <FormSelect
                 label="Yavru türü"
@@ -154,11 +175,28 @@ export function SpawnForm({
               onChange={setSite}
             />
             {eggSite === 'tile' && (
-              <FormSelect
-                label="Hedef akvaryum"
-                value={targets.find((item) => item.id === target)?.name}
-                onPress={() => setField('target')}
-              />
+              <>
+                {embedded && (
+                  <VisualTargetPicker
+                    plan={data.published?.plan}
+                    tanks={data.tanks}
+                    options={targets}
+                    value={target}
+                    onChange={setTarget}
+                    source={
+                      pair?.tankId
+                        ? pair.tankId + '|' + (pair.sectionId || 'main')
+                        : undefined
+                    }
+                    stepByStep
+                  />
+                )}
+                <FormSelect
+                  label="Hedef akvaryum"
+                  value={targets.find((item) => item.id === target)?.name}
+                  onPress={() => setField('target')}
+                />
+              </>
             )}
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1.2, gap: 5 }}>
@@ -209,6 +247,13 @@ export function SpawnForm({
           </Button>
         </>
       )}
+    </>
+  );
+  return embedded ? (
+    content
+  ) : (
+    <Panel title={field ? titles[field] : 'Çiftten yavru al'} onClose={close}>
+      {content}
     </Panel>
   );
 }

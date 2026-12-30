@@ -5,44 +5,58 @@ import { useDataV2 } from './data';
 import { Btn, Card, Choice, ui } from './ui';
 import { targetFront, targetRoomBounds } from '../utils/targetGeometry';
 import { destination } from '../utils/partitions';
+import type { Plan } from '../types/layout';
+import type { Tank } from '../types/tank';
 
-export function VisualTarget({
-  options,
-  value,
-  onChange,
-  source,
-  initiallyOpen = true,
-}: {
+type TargetProps = {
   options: { id: string; name: string }[];
   value: string;
   onChange: (id: string) => void;
   source?: string;
   initiallyOpen?: boolean;
-}) {
+};
+
+export function VisualTarget(props: TargetProps) {
   const d = useDataV2();
-  const plan = d.view.published?.plan;
+  return (
+    <VisualTargetPicker
+      {...props}
+      plan={d.view.published?.plan}
+      tanks={d.current.tanks}
+    />
+  );
+}
+
+export function VisualTargetPicker({
+  options,
+  value,
+  onChange,
+  source,
+  initiallyOpen = true,
+  plan,
+  tanks,
+  stepByStep = false,
+}: TargetProps & { plan?: Plan; tanks: Tank[]; stepByStep?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
   const [floorId, setFloor] = useState('');
   const [roomId, setRoom] = useState('');
   const [rackId, setRack] = useState('');
   const sourceTank = plan?.tanks.find(
-    t => t.id === destination(source || value).tankId,
+    (t) => t.id === destination(source || value).tankId,
   );
-  const sourceRack = plan?.racks.find(r => r.id === sourceTank?.rackId);
-  const sourceRoom = plan?.rooms.find(r => r.id === sourceRack?.roomId);
+  const sourceRack = plan?.racks.find((r) => r.id === sourceTank?.rackId);
+  const sourceRoom = plan?.rooms.find((r) => r.id === sourceRack?.roomId);
   const floor =
-    plan?.floors.find(f => f.id === (floorId || sourceRoom?.floorId)) ||
+    plan?.floors.find((f) => f.id === (floorId || sourceRoom?.floorId)) ||
     plan?.floors[0];
   const rooms =
-    plan?.rooms.filter(r => r.kind === 'room' && r.floorId === floor?.id) || [];
-  const room = rooms.find(r => r.id === (roomId || sourceRoom?.id)) || rooms[0];
-  const racks = plan?.racks.filter(r => r.roomId === room?.id) || [];
-  const rack = racks.find(r => r.id === rackId);
+    plan?.rooms.filter((r) => r.kind === 'room' && r.floorId === floor?.id) || [];
+  const room = rooms.find((r) => r.id === (roomId || sourceRoom?.id)) || rooms[0];
+  const racks = plan?.racks.filter((r) => r.roomId === room?.id) || [];
+  const rack = racks.find((r) => r.id === rackId);
   const front =
-    plan && rack
-      ? targetFront(plan, rack, d.current.tanks, options)
-      : undefined;
-  const selected = options.find(o => o.id === value);
+    plan && rack ? targetFront(plan, rack, tanks, options) : undefined;
+  const selected = options.find((o) => o.id === value);
   function choose(id: string) {
     onChange(id);
     setOpen(false);
@@ -59,9 +73,7 @@ export function VisualTarget({
       />
       {open &&
         (!plan ? (
-          <Text style={ui.muted}>
-            Yayımlanmış plan yok. Listeden hedef seç.
-          </Text>
+          <Text style={ui.muted}>Yayımlanmış plan yok. Listeden hedef seç.</Text>
         ) : (
           <>
             <View style={ui.row}>
@@ -70,7 +82,7 @@ export function VisualTarget({
                   label="Kat"
                   value={floor?.id || ''}
                   options={plan.floors}
-                  onChange={id => {
+                  onChange={(id) => {
                     setFloor(id);
                     setRoom('');
                     setRack('');
@@ -82,34 +94,28 @@ export function VisualTarget({
                   label="Oda"
                   value={room?.id || ''}
                   options={rooms}
-                  onChange={id => {
+                  onChange={(id) => {
                     setRoom(id);
                     setRack('');
                   }}
                 />
               </View>
             </View>
-            {room && (
+            {room && (!stepByStep || !rack) && (
               <Svg width="100%" height={210} viewBox={targetRoomBounds(room)}>
                 <Polygon
-                  points={room.outline.map(p => p.x + ',' + p.z).join(' ')}
+                  points={room.outline.map((p) => p.x + ',' + p.z).join(' ')}
                   fill="#fff"
                   stroke="#777"
                   strokeWidth={2}
                 />
-                {racks.map(r => (
+                {racks.map((r) => (
                   <G
                     key={r.id}
                     onPress={() => setRack(r.id)}
                     accessibilityLabel={r.name + ' önden seç'}
                     transform={
-                      'translate(' +
-                      r.x +
-                      ' ' +
-                      r.z +
-                      ') rotate(' +
-                      r.angle +
-                      ')'
+                      'translate(' + r.x + ' ' + r.z + ') rotate(' + r.angle + ')'
                     }
                   >
                     <Rect
@@ -134,23 +140,30 @@ export function VisualTarget({
                 ))}
               </Svg>
             )}
-            <Choice
-              label="Önden seçilecek set"
-              value={rack?.id || ''}
-              options={racks}
-              onChange={setRack}
-            />
+            {(!stepByStep || !rack) && (
+              <Choice
+                label="Önden seçilecek set"
+                value={rack?.id || ''}
+                options={racks}
+                onChange={setRack}
+              />
+            )}
+            {stepByStep && rack && (
+              <Btn
+                alt
+                label={rack.name + ' · Seti değiştir'}
+                onPress={() => setRack('')}
+              />
+            )}
             {front && rack && (
               <>
-                <Text style={ui.muted}>
-                  Önden görünüm · Akvaryum veya bölümü seç
-                </Text>
+                <Text style={ui.muted}>Önden görünüm · Hedef bölümü seç</Text>
                 <Svg
                   width="100%"
                   height={220}
                   viewBox={[-5, -5, rack.w + 10, front.height + 10].join(' ')}
                 >
-                  {front.parts.map(p => (
+                  {front.parts.map((p) => (
                     <G
                       key={p.id}
                       accessibilityLabel={p.name}

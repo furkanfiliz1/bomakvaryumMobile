@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -68,11 +69,7 @@ type PilotSession = {
 };
 const Context = createContext<PilotSession | null>(null);
 function signedInTestDb() {
-  if (
-    !app ||
-    app.options.projectId !== 'bomakvaryum-test' ||
-    !auth?.currentUser
-  )
+  if (!app || app.options.projectId !== 'bomakvaryum-test' || !auth?.currentUser)
     throw Error('Test hesabıyla tekrar giriş yap.');
   return getFirestore(app);
 }
@@ -189,6 +186,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<PilotData | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const dataOwner = useRef<string | undefined>(undefined);
   useEffect(
     () =>
       auth
@@ -201,7 +199,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
   useEffect(() => {
     let mounted = true;
-    setData(null);
+    const nextOwner = session?.user.uid;
+    if (nextOwner !== dataOwner.current) {
+      dataOwner.current = nextOwner;
+      setData(null);
+    }
     setDataError(null);
     if (session)
       fetchPilotData().then(
@@ -229,11 +231,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         dataError,
         async login(email, password) {
           if (!auth) throw Error('Test bağlantısı ayarlanmadı.');
-          const result = await signInWithEmailAndPassword(
-            auth,
-            email,
-            password,
-          );
+          const result = await signInWithEmailAndPassword(auth, email, password);
           setSession({ user: result.user });
         },
         async logout() {

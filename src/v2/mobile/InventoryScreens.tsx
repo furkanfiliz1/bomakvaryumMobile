@@ -2,7 +2,8 @@ import { ColonyPairForm } from './ColonyPairForm';
 import { VisualTarget } from './VisualTarget';
 import { FryForm, SpawnForm } from './BusinessScreens';
 import type { BreedingPair, FryBatch } from '../types/breeding';
-import { Alert } from 'react-native';
+import { Keyboard } from 'react-native';
+import { confirmAction } from './confirm';
 import { getTestAuth } from '../../config/firebase';
 import {
   partitions,
@@ -48,12 +49,16 @@ export function StockForm({
   stock,
   onClose,
   addToCart,
+  embedded,
+  onBusy,
 }: {
   action: Action;
   row: TankListRow;
   stock?: TankStock;
   onClose: () => void;
   addToCart: AddToCart;
+  embedded?: boolean;
+  onBusy?: (busy: boolean) => void;
 }) {
   const data = useDataV2();
   const [fish, setFish] = useState('');
@@ -68,8 +73,7 @@ export function StockForm({
   const [purpose, setPurpose] = useState(stockPurpose(stock || {}));
   const [extra, setExtra] = useState<TankStock[]>([]);
   const sources = stock ? [stock, ...extra] : [];
-  const origin = (s: TankStock) =>
-    s.origin || (s.unitCost ? 'purchase' : 'own');
+  const origin = (s: TankStock) => s.origin || (s.unitCost ? 'purchase' : 'own');
   const candidates =
     action === 'move' && stock
       ? data.current.stocks.filter(
@@ -111,6 +115,8 @@ export function StockForm({
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
+    onBusy?.(true);
+    Keyboard.dismiss();
     setError('');
     try {
       if (action === 'move' && outputs.length && qty.trim())
@@ -185,24 +191,11 @@ export function StockForm({
     } finally {
       pending.current = false;
       setBusy(false);
+      onBusy?.(false);
     }
   };
-  return (
-    <Dialog
-      title={
-        action === 'entry'
-          ? 'Stok ekle'
-          : action === 'count'
-            ? 'Sayım / ölüm'
-            : action === 'move'
-              ? 'Taşı / boy değiştir'
-              : action === 'purpose'
-                ? 'Kullanım amacı'
-                : 'Sepete ekle'
-      }
-      onClose={onClose}
-      busy={busy}
-    >
+  const content = (
+    <>
       <Text style={ui.label}>
         {row.code}
         {stock ? ' · ' + stock.fishTypeName : ''}
@@ -344,9 +337,7 @@ export function StockForm({
           options={[
             { id: 'exact', name: 'Net' },
             { id: 'estimated', name: 'Tahmini' },
-            ...(action === 'entry'
-              ? [{ id: 'unknown', name: 'Sayılmadı' }]
-              : []),
+            ...(action === 'entry' ? [{ id: 'unknown', name: 'Sayılmadı' }] : []),
           ]}
           onChange={setKind}
         />
@@ -388,18 +379,13 @@ export function StockForm({
           {outputs.map((o, i) => (
             <View key={i} style={ui.between}>
               <Text style={ui.text}>
-                {
-                  targets.find((t) => t.id === o.tankId + '|' + o.sectionId)
-                    ?.name
-                }{' '}
+                {targets.find((t) => t.id === o.tankId + '|' + o.sectionId)?.name}{' '}
                 · {gradeLabel(o.grade)} · {o.quantity}
               </Text>
               <Btn
                 label="Kaldır"
                 alt
-                onPress={() =>
-                  setOutputs((old) => old.filter((_, j) => j !== i))
-                }
+                onPress={() => setOutputs((old) => old.filter((_, j) => j !== i))}
               />
             </View>
           ))}
@@ -445,9 +431,7 @@ export function StockForm({
       )}
       {action !== 'move' && action !== 'purpose' && (
         <Field
-          label={
-            action === 'sell' ? 'Birim satış fiyatı' : 'Tahmini birim fiyat'
-          }
+          label={action === 'sell' ? 'Birim satış fiyatı' : 'Tahmini birim fiyat'}
           value={price}
           onChangeText={setPrice}
           keyboardType="decimal-pad"
@@ -456,12 +440,31 @@ export function StockForm({
       )}
       {error !== '' && <Text style={ui.error}>{error}</Text>}
       <Btn
-        label={
-          busy ? 'İşleniyor…' : action === 'sell' ? 'Sepete ekle' : 'Kaydet'
-        }
+        label={busy ? 'İşleniyor…' : action === 'sell' ? 'Sepete ekle' : 'Kaydet'}
         onPress={submit}
         disabled={busy || !data.ready || !row.isActive}
       />
+    </>
+  );
+  return embedded ? (
+    content
+  ) : (
+    <Dialog
+      title={
+        action === 'entry'
+          ? 'Stok ekle'
+          : action === 'count'
+            ? 'Sayım / ölüm'
+            : action === 'move'
+              ? 'Taşı / boy değiştir'
+              : action === 'purpose'
+                ? 'Kullanım amacı'
+                : 'Sepete ekle'
+      }
+      onClose={onClose}
+      busy={busy}
+    >
+      {content}
     </Dialog>
   );
 }
@@ -471,12 +474,18 @@ export function TankDetail({
   addToCart,
   initialEntry = false,
   onSellStock,
+  renderTransfer,
 }: {
   row: TankListRow;
   onClose: () => void;
   addToCart: AddToCart;
   initialEntry?: boolean;
   onSellStock?: (stock: TankStock) => void;
+  renderTransfer?: (
+    source: { stock: TankStock } | { batch: FryBatch },
+    onSaved: () => void,
+    onBusy: (busy: boolean) => void,
+  ) => React.ReactNode;
 }) {
   const { current, pairs, batches, ready } = useDataV2();
   const live = current.rows.find(
@@ -495,10 +504,11 @@ export function TankDetail({
     [split, setSplit] = useState('2'),
     [keep, setKeep] = useState('1');
   const [action, setAction] = useState<
-    { action: Action; stock?: TankStock } | undefined
+    { action: Action; stock?: TankStock; advanced?: boolean } | undefined
   >(initialEntry && ready && row.isActive ? { action: 'entry' } : undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [stockBusy, setStockBusy] = useState(false);
   const inPart = (r: { tankId?: string | null; sectionId?: string }) =>
     r.tankId === row.tankId &&
     !!tank &&
@@ -518,24 +528,16 @@ export function TankDetail({
     );
   if (spawn)
     return <SpawnForm pair={spawn} onClose={() => setSpawn(undefined)} />;
-  if (fryAction)
+  const localFryTransfer = renderTransfer && fryAction?.initial === 'transfer' ? fryAction.batch : undefined;
+  if (fryAction && !localFryTransfer)
     return <FryForm {...fryAction} onClose={() => setFryAction(undefined)} />;
-  if (action)
-    return (
-      <StockForm
-        {...action}
-        row={live}
-        onClose={() => setAction(undefined)}
-        addToCart={addToCart}
-      />
-    );
   const fry = isFryTank(tank, row.slot);
   const parts = partitions(tank),
     index = parts.findIndex((p) => p.id === row.slot);
   function confirmDivider(act: DividerAction, message: string) {
     if (!tank) return;
     const selected = tank;
-    Alert.alert('Bölmeleri güncelle', message, [
+    confirmAction('Bölmeleri güncelle', message, [
       { text: 'Vazgeç' },
       {
         text: 'Uygula',
@@ -556,213 +558,243 @@ export function TankDetail({
     ]);
   }
   return (
-    <Dialog title={live.code} onClose={onClose} busy={busy}>
-      <Text style={ui.muted}>
-        {live.floorName} · {live.roomName} · {live.rackName} · {live.usage}
-      </Text>
-      <View style={ui.row}>
-        <Btn
-          label="+ Stok"
-          disabled={!ready || !live.isActive}
-          onPress={() => setAction({ action: 'entry' })}
+    <Dialog
+      title={localFryTransfer ? 'Yavru taşı' : action?.action === 'move' ? (renderTransfer && !action.advanced ? 'Balık taşı' : 'Taşı / boy değiştir') : live.code}
+      onClose={localFryTransfer ? () => setFryAction(undefined) : action ? () => setAction(undefined) : onClose}
+      busy={busy || stockBusy}
+    >
+      {localFryTransfer && renderTransfer ? (
+        renderTransfer({ batch: localFryTransfer }, () => setFryAction(undefined), setStockBusy)
+      ) : action?.action === 'move' && action.stock && !action.advanced && renderTransfer ? (
+        renderTransfer({ stock: action.stock }, () => setAction(undefined), setStockBusy)
+      ) : action ? (
+        <StockForm
+          {...action}
+          embedded
+          row={live}
+          onBusy={setStockBusy}
+          onClose={() => setAction(undefined)}
+          addToCart={addToCart}
         />
-        <Btn
-          label={fry ? 'Yavru tankı ✓' : 'Yavru tankı yap'}
-          alt
-          disabled={busy || !ready || !live.isActive}
-          onPress={async () => {
-            setBusy(true);
-            try {
-              await tankService.setFryTankPreference(
-                row.tankId,
-                row.slot!,
-                !fry,
-              );
-            } catch (e) {
-              setError(errorMessage(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-      </View>
-      {error !== '' && <Text style={ui.error}>{error}</Text>}
-      {ready && live.isActive && index >= 0 && (
+      ) : (
         <>
-          <Btn
-            label={
-              editingParts
-                ? 'Bölmeleri kapat'
-                : 'Bölmeleri düzenle · ' + parts.length
-            }
-            alt
-            disabled={busy}
-            onPress={() => setEditingParts(!editingParts)}
-          />
-          {editingParts && (
-            <Card>
-              {parts.length < 12 && (
-                <>
-                  <Field
-                    label="Bölüm adedi"
-                    value={split}
-                    keyboardType="number-pad"
-                    onChangeText={setSplit}
-                  />
-                  <Field
-                    label="Mevcut kayıtların kalacağı bölüm (1’den başlar)"
-                    value={keep}
-                    keyboardType="number-pad"
-                    onChangeText={setKeep}
-                  />
-                  <Btn
-                    label="Böl"
-                    disabled={busy}
-                    onPress={() => {
-                      try {
-                        const n = parseNumber(split, true),
-                          k = parseNumber(keep, true);
-                        if (
-                          n < 2 ||
-                          parts.length + n - 1 > 12 ||
-                          k < 1 ||
-                          k > n
-                        )
-                          throw Error('Bölüm sayısı veya sıra geçersiz.');
-                        confirmDivider(
-                          {
-                            type: 'split-many',
-                            id: row.slot!,
-                            newIds: Array.from({ length: n - 1 }, () =>
-                              newId(),
-                            ),
-                            keepIndex: k - 1,
-                          },
-                          live.code +
-                            ' ' +
-                            n +
-                            ' parçaya ayrılacak. Kayıtlar ' +
-                            k +
-                            '. bölümde kalacak.',
-                        );
-                      } catch (e) {
-                        setError(errorMessage(e));
-                      }
-                    }}
-                  />
-                </>
-              )}
-              {parts[index + 1] && (
-                <Btn
-                  label="Sağdakiyle birleştir"
-                  disabled={busy}
-                  alt
-                  onPress={() =>
-                    confirmDivider(
-                      { type: 'join', id: row.slot! },
-                      live.code +
-                        ' ile ' +
-                        locationName(tank, parts[index + 1].id) +
-                        ' tek bölüm olacak.',
-                    )
-                  }
-                />
-              )}
-            </Card>
-          )}
-        </>
-      )}
-      {stocks.map((s) => (
-        <Card key={s.id}>
-          <View style={ui.between}>
-            <Text style={ui.label}>{s.fishTypeName}</Text>
-            <Text style={ui.label}>{portion(s)}</Text>
-          </View>
           <Text style={ui.muted}>
-            {stockLabel(s)} · {money(s.estimatedPrice || 0)}
+            {live.floorName} · {live.roomName} · {live.rackName} · {live.usage}
           </Text>
           <View style={ui.row}>
             <Btn
-              alt
-              label="Sayım / ölüm"
-              onPress={() => setAction({ action: 'count', stock: s })}
+              label="+ Stok"
+              disabled={!ready || !live.isActive}
+              onPress={() => setAction({ action: 'entry' })}
             />
             <Btn
+              label={fry ? 'Yavru tankı ✓' : 'Yavru tankı yap'}
               alt
-              label="Taşı / boy"
-              disabled={!!s.unknown || !s.quantity}
-              onPress={() => setAction({ action: 'move', stock: s })}
-            />
-            {s.colony && !s.unknown && s.quantity >= 2 && (
-              <Btn alt label="Çift ayır" onPress={() => setPairSource(s)} />
-            )}
-            <Btn
-              label="Sat"
-              disabled={
-                !!s.unknown || !s.quantity || stockPurpose(s) === 'breeding'
-              }
-              onPress={() =>
-                onSellStock
-                  ? onSellStock(s)
-                  : setAction({ action: 'sell', stock: s })
-              }
+              disabled={busy || !ready || !live.isActive}
+              onPress={async () => {
+                setBusy(true);
+                try {
+                  await tankService.setFryTankPreference(
+                    row.tankId,
+                    row.slot!,
+                    !fry,
+                  );
+                } catch (e) {
+                  setError(errorMessage(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
             />
           </View>
-        </Card>
-      ))}
-      {pairs.rows
-        .filter((p) => p.isActive && inPart(p))
-        .map((p) => (
-          <Card key={p.id}>
-            <Text style={ui.label}>
-              Çift · {p.maleFishName} / {p.femaleFishName}
-            </Text>
-            <Btn
-              label="Yavru al"
-              disabled={!ready || !live.isActive}
-              onPress={() => setSpawn(p)}
-            />
-          </Card>
-        ))}
-      {batches.rows
-        .filter((b) => b.stage !== 'closed' && inPart(b))
-        .map((b) => (
-          <Card key={b.id}>
-            <Text style={ui.label}>
-              {b.fishTypeName} ·{' '}
-              {b.stage === 'eggs'
-                ? b.eggSite === 'aquarium'
-                  ? 'Akvaryumda yumurta'
-                  : 'Fayansta yumurta'
-                : 'Yavru'}
-            </Text>
-            <Text style={ui.muted}>
-              {b.sourceTankLabel || b.pairCode || 'Çiftsiz'} ·{' '}
-              {b.eggCollectedOn || 'Tarih yok'} · {b.id.slice(-5)}
-              {' · '}
-              {(b.stage === 'eggs' ? b.eggQuantity : b.quantity) ?? 'Sayılmadı'}
-            </Text>
-            <View style={ui.row}>
-              {!b.firstCheck &&
-                !b.productionReleased &&
-                !b.growoutCheckpoint &&
-                !b.parentBatchId &&
-                !b.sourceBatchIds?.length && (
-                  <Btn
-                    label="Çıktı / çıkmadı"
-                    disabled={!ready}
-                    onPress={() => setFryAction({ batch: b, initial: 'check' })}
-                  />
-                )}
+          {error !== '' && <Text style={ui.error}>{error}</Text>}
+          {ready && live.isActive && index >= 0 && (
+            <>
               <Btn
+                label={
+                  editingParts
+                    ? 'Bölmeleri kapat'
+                    : 'Bölmeleri düzenle · ' + parts.length
+                }
                 alt
-                label="Yavru taşı"
-                disabled={!ready}
-                onPress={() => setFryAction({ batch: b, initial: 'transfer' })}
+                disabled={busy}
+                onPress={() => setEditingParts(!editingParts)}
               />
-            </View>
-          </Card>
-        ))}
+              {editingParts && (
+                <Card>
+                  {parts.length < 12 && (
+                    <>
+                      <Field
+                        label="Bölüm adedi"
+                        value={split}
+                        keyboardType="number-pad"
+                        onChangeText={setSplit}
+                      />
+                      <Field
+                        label="Mevcut kayıtların kalacağı bölüm (1’den başlar)"
+                        value={keep}
+                        keyboardType="number-pad"
+                        onChangeText={setKeep}
+                      />
+                      <Btn
+                        label="Böl"
+                        disabled={busy}
+                        onPress={() => {
+                          try {
+                            const n = parseNumber(split, true),
+                              k = parseNumber(keep, true);
+                            if (
+                              n < 2 ||
+                              parts.length + n - 1 > 12 ||
+                              k < 1 ||
+                              k > n
+                            )
+                              throw Error('Bölüm sayısı veya sıra geçersiz.');
+                            confirmDivider(
+                              {
+                                type: 'split-many',
+                                id: row.slot!,
+                                newIds: Array.from({ length: n - 1 }, () =>
+                                  newId(),
+                                ),
+                                keepIndex: k - 1,
+                              },
+                              live.code +
+                                ' ' +
+                                n +
+                                ' parçaya ayrılacak. Kayıtlar ' +
+                                k +
+                                '. bölümde kalacak.',
+                            );
+                          } catch (e) {
+                            setError(errorMessage(e));
+                          }
+                        }}
+                      />
+                    </>
+                  )}
+                  {parts[index + 1] && (
+                    <Btn
+                      label="Sağdakiyle birleştir"
+                      disabled={busy}
+                      alt
+                      onPress={() =>
+                        confirmDivider(
+                          { type: 'join', id: row.slot! },
+                          live.code +
+                            ' ile ' +
+                            locationName(tank, parts[index + 1].id) +
+                            ' tek bölüm olacak.',
+                        )
+                      }
+                    />
+                  )}
+                </Card>
+              )}
+            </>
+          )}
+          {stocks.map((s) => (
+            <Card key={s.id}>
+              <View style={ui.between}>
+                <Text style={ui.label}>{s.fishTypeName}</Text>
+                <Text style={ui.label}>{portion(s)}</Text>
+              </View>
+              <Text style={ui.muted}>
+                {stockLabel(s)} · {money(s.estimatedPrice || 0)}
+              </Text>
+              <View style={ui.row}>
+                <Btn
+                  alt
+                  label="Sayım / ölüm"
+                  onPress={() => setAction({ action: 'count', stock: s })}
+                />
+                <Btn
+                  alt
+                  label={renderTransfer ? "Taşı" : "Taşı / boy"}
+                  disabled={!!s.unknown || !s.quantity}
+                  onPress={() => setAction({ action: 'move', stock: s })}
+                />
+                {renderTransfer && (
+                  <Btn alt label="Boy / dağıtım" disabled={!!s.unknown || !s.quantity}
+                    onPress={() => setAction({ action: 'move', stock: s, advanced: true })} />
+                )}
+                {s.colony && !s.unknown && s.quantity >= 2 && (
+                  <Btn alt label="Çift ayır" onPress={() => setPairSource(s)} />
+                )}
+                <Btn
+                  label="Sat"
+                  disabled={
+                    !!s.unknown || !s.quantity || stockPurpose(s) === 'breeding'
+                  }
+                  onPress={() =>
+                    onSellStock
+                      ? onSellStock(s)
+                      : setAction({ action: 'sell', stock: s })
+                  }
+                />
+              </View>
+            </Card>
+          ))}
+          {pairs.rows
+            .filter((p) => p.isActive && inPart(p))
+            .map((p) => (
+              <Card key={p.id}>
+                <Text style={ui.label}>
+                  Çift · {p.maleFishName} / {p.femaleFishName}
+                </Text>
+                <Btn
+                  label="Yavru al"
+                  disabled={!ready || !live.isActive}
+                  onPress={() => setSpawn(p)}
+                />
+              </Card>
+            ))}
+          {batches.rows
+            .filter((b) => b.stage !== 'closed' && inPart(b))
+            .map((b) => (
+              <Card key={b.id}>
+                <Text style={ui.label}>
+                  {b.fishTypeName} ·{' '}
+                  {b.stage === 'eggs'
+                    ? b.eggSite === 'aquarium'
+                      ? 'Akvaryumda yumurta'
+                      : 'Fayansta yumurta'
+                    : 'Yavru'}
+                </Text>
+                <Text style={ui.muted}>
+                  {b.sourceTankLabel || b.pairCode || 'Çiftsiz'} ·{' '}
+                  {b.eggCollectedOn || 'Tarih yok'} · {b.id.slice(-5)}
+                  {' · '}
+                  {(b.stage === 'eggs' ? b.eggQuantity : b.quantity) ??
+                    'Sayılmadı'}
+                </Text>
+                <View style={ui.row}>
+                  {!b.firstCheck &&
+                    !b.productionReleased &&
+                    !b.growoutCheckpoint &&
+                    !b.parentBatchId &&
+                    !b.sourceBatchIds?.length && (
+                      <Btn
+                        label="Çıktı / çıkmadı"
+                        disabled={!ready}
+                        onPress={() =>
+                          setFryAction({ batch: b, initial: 'check' })
+                        }
+                      />
+                    )}
+                  <Btn
+                    alt
+                    label="Yavru taşı"
+                    disabled={!ready}
+                    onPress={() =>
+                      setFryAction({ batch: b, initial: 'transfer' })
+                    }
+                  />
+                </View>
+              </Card>
+            ))}
+        </>
+      )}
     </Dialog>
   );
 }
@@ -824,9 +856,7 @@ export function TanksScreen({
     <Page>
       {intent && (
         <Text style={ui.label}>
-          {intent === 'sell'
-            ? 'Satış için tank seç'
-            : 'Stok eklenecek tankı seç'}
+          {intent === 'sell' ? 'Satış için tank seç' : 'Stok eklenecek tankı seç'}
         </Text>
       )}
       {intent && (
@@ -842,9 +872,7 @@ export function TanksScreen({
           {current.summary.sections} bölüm · {current.summary.empty} boş
         </Text>
       </View>
-      {!ready && (
-        <Text style={ui.muted}>{error || 'Yerleşim yükleniyor…'}</Text>
-      )}
+      {!ready && <Text style={ui.muted}>{error || 'Yerleşim yükleniyor…'}</Text>}
       {current.summary.missing > 0 && (
         <Text style={ui.error}>
           {current.summary.missing} plandaki tank kaydı bulunamadı.

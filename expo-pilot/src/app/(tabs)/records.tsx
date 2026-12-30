@@ -15,6 +15,7 @@ import {
 } from '../../features/TradeLists';
 import { PairsList, FryList, TasksList } from '../../features/ProductionLists';
 import { CatalogLists } from '../../features/CatalogLists';
+import { QuickTransfer } from '../../features/QuickTransfer';
 import { StockOperations } from '../../features/StockOperations';
 import { ReportsList } from '../../features/ReportsList';
 import { Notice, Page } from '../../components/ui';
@@ -38,7 +39,11 @@ export default function Records() {
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   useFocusEffect(useCallback(() => () => refreshRef.current(), []));
-  if (!session || (screen === 'stock-operations' && !focused)) return null;
+  if (
+    !session ||
+    (!focused && (source === 'placement' || screen === 'stock-operations'))
+  )
+    return null;
   const content = (() => {
     switch (screen) {
       case 'plan-editor':
@@ -146,11 +151,10 @@ function TankDetailShortcut({
   tank?: string;
   section?: string;
 }) {
+  const { data, refresh } = usePilot();
   const d = useDataV2(),
     router = useRouter();
-  const row = d.current.rows.find(
-    (r) => r.tankId === tank && r.slot === section,
-  );
+  const row = d.current.rows.find(r => r.tankId === tank && r.slot === section);
   const close = () =>
     router.navigate({ pathname: '/placement', params: { tank, section } });
   if (!d.ready || !row)
@@ -166,7 +170,23 @@ function TankDetailShortcut({
       addToCart={() => {
         throw Error('Satış sepetini açın.');
       }}
-      onSellStock={(stock) =>
+      renderTransfer={
+        data
+          ? (source, onSaved, onBusy) => (
+              <QuickTransfer
+                source={source}
+                data={data}
+                embedded
+                onBusy={onBusy}
+                onSaved={() => {
+                  onSaved();
+                  refresh();
+                }}
+              />
+            )
+          : undefined
+      }
+      onSellStock={stock =>
         router.navigate({
           pathname: '/records',
           params: { screen: 'sales', stock: stock.id },

@@ -23,6 +23,7 @@ import {
   styles,
 } from '../../components/ui';
 import { usePilot } from '../../features/session';
+import { QuickTransfer } from '../../features/QuickTransfer';
 
 const countOptions = [
   allOption,
@@ -57,6 +58,23 @@ export default function Stock() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [analysis, setAnalysis] = useState(false);
   const [selected, setSelected] = useState<string>();
+  const [transfer, setTransfer] = useState<{
+    sources: TankStock[];
+    id?: string;
+  }>();
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferSaved, setTransferSaved] = useState(false);
+  function startTransfer(stocks: TankStock[]) {
+    const sources = stocks.filter(
+      (stock) => stock.id && !stock.unknown && stock.quantity > 0,
+    );
+    if (!sources.length) return;
+    setTransferSaved(false);
+    setTransfer({
+      sources,
+      id: sources.length === 1 ? sources[0].id : undefined,
+    });
+  }
   const [picker, setPicker] = useState<{
     stocks: TankStock[];
     action: 'sell' | 'count' | 'manage';
@@ -107,12 +125,7 @@ export default function Stock() {
       (!filters.grade || stockGrade(stock) === filters.grade) &&
       (!filters.category || stock.categoryName === filters.category) &&
       (!count || count === 'zero' || countKind(stock) === count) &&
-      [
-        stock.fishTypeName,
-        tankCode(stock),
-        stockGrade(stock),
-        stock.sectionName,
-      ]
+      [stock.fishTypeName, tankCode(stock), stockGrade(stock), stock.sectionName]
         .join(' ')
         .toLocaleLowerCase('tr')
         .includes(term),
@@ -131,9 +144,7 @@ export default function Stock() {
       id: key,
       name: stock.fishTypeName || 'Balık',
       location:
-        section === 'main'
-          ? tankCode(stock)
-          : tankCode(stock) + ' / ' + section,
+        section === 'main' ? tankCode(stock) : tankCode(stock) + ' / ' + section,
       grade,
       exact: 0,
       estimated: 0,
@@ -159,6 +170,8 @@ export default function Stock() {
     />
   );
   const detail = selected && groups.get(selected);
+  const transferStock =
+    transfer && data.stocks.find((stock) => stock.id === transfer.id);
   return (
     <>
       {analysis ? (
@@ -181,8 +194,8 @@ export default function Stock() {
                   Net stok alış maliyeti {money(totals.purchaseCost)}
                 </Text>
                 <Text style={styles.muted}>
-                  Satışa ayrılan stok değeri {money(totals.exactSaleValue)} net
-                  · ≈ {money(totals.estimatedSaleValue)} tahmini
+                  Satışa ayrılan stok değeri {money(totals.exactSaleValue)} net ·
+                  ≈ {money(totals.estimatedSaleValue)} tahmini
                 </Text>
               </Card>
               <Text style={styles.label}>Türe göre stok</Text>
@@ -216,6 +229,7 @@ export default function Stock() {
           header={
             <>
               {heading}
+              {transferSaved && <Notice>Stok taşındı.</Notice>}
               <ListToolbar
                 searchLabel="Stok ara"
                 search={search}
@@ -259,11 +273,17 @@ export default function Stock() {
                     ? 'positive'
                     : undefined
               }
+              maxShortcuts={3}
               actions={[
                 ...(row.stocks.some(
                   (item) => item.id && !item.unknown && item.quantity > 0,
                 )
                   ? [
+                      {
+                        label: 'Taşı',
+                        icon: 'move' as const,
+                        onPress: () => startTransfer(row.stocks),
+                      },
                       {
                         label: 'Sat',
                         icon: 'shopping-cart' as const,
@@ -357,80 +377,132 @@ export default function Stock() {
           />
         </Panel>
       )}
-      {detail && (
-        <Panel title={detail.name} onClose={() => setSelected(undefined)}>
-          <Text style={styles.muted}>
-            {detail.location} · {detail.grade}
-          </Text>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            style={{ flexGrow: 0 }}
-          >
-            {detail.stocks.map((stock, index) => (
-              <Card key={stock.id || index} style={{ marginBottom: 8 }}>
-                <Text style={styles.label}>
-                  {stock.unknown
-                    ? 'Sayım gerekli'
-                    : (stock.estimated ? '≈ ' : '') +
-                      number(stock.quantity) +
-                      ' adet'}
-                </Text>
+      {(transfer || detail) && (
+        <Panel
+          title={transfer ? 'Balık taşı' : detail ? detail.name : 'Stok'}
+          onClose={() => {
+            if (transferBusy) return;
+            if (transfer) setTransfer(undefined);
+            else setSelected(undefined);
+          }}
+        >
+          {transfer ? (
+            transferStock ? (
+              <QuickTransfer
+                key={transferStock.id}
+                source={{ stock: transferStock }}
+                data={data}
+                onBusy={setTransferBusy}
+                onSaved={() => {
+                  setTransfer(undefined);
+                  setSelected(undefined);
+                  setTransferSaved(true);
+                  refresh();
+                }}
+              />
+            ) : transfer.id ? (
+              <Notice warning>Bu stok artık güncel listede bulunmuyor.</Notice>
+            ) : (
+              <OptionList
+                options={transfer.sources.map((stock) => ({
+                  id: stock.id!,
+                  name: number(stock.quantity) + ' adet',
+                  detail:
+                    (stock.estimated ? 'Tahmini' : 'Net') +
+                    ' · ' +
+                    (stock.origin === 'purchase' ? 'Alış' : 'Üretim') +
+                    (stock.unitCost == null ? '' : ' · ' + money(stock.unitCost)),
+                }))}
+                onChange={(id) => setTransfer({ ...transfer, id })}
+              />
+            )
+          ) : (
+            detail && (
+              <>
                 <Text style={styles.muted}>
-                  Birim alış maliyeti{' '}
-                  {stock.unitCost == null ? '—' : money(stock.unitCost)}
+                  {detail.location} · {detail.grade}
                 </Text>
-                <Text style={styles.muted}>
-                  Tahmini birim fiyat{' '}
-                  {stock.estimatedPrice == null
-                    ? '—'
-                    : money(stock.estimatedPrice)}
-                </Text>
-                <Text style={styles.muted}>
-                  {stock.purpose === 'breeding'
-                    ? 'Damızlık'
-                    : stock.purpose === 'sale'
-                      ? 'Satışa ayrılan stok'
-                      : 'Kullanım amacı belirtilmemiş'}
-                </Text>
-                {!!stock.lastUpdated && (
-                  <Text style={styles.muted}>
-                    Güncelleme {displayDate(stock.lastUpdated)}
-                  </Text>
-                )}
-                {stock.id && (
-                  <Button
-                    outline
-                    onPress={() => {
-                      setSelected(undefined);
-                      router.navigate({
-                        pathname: '/records',
-                        params: {
-                          screen: 'stock-operations',
-                          stock: stock.id!,
-                        },
-                      });
-                    }}
-                  >
-                    Stok işlemleri
-                  </Button>
-                )}
-                {stock.id && !stock.unknown && stock.quantity > 0 && (
-                  <Button
-                    outline
-                    onPress={() => {
-                      setSelected(undefined);
-                      router.navigate({
-                        pathname: '/records',
-                        params: { screen: 'sales', stock: stock.id! },
-                      });
-                    }}
-                  >
-                    Sat
-                  </Button>
-                )}
-              </Card>
-            ))}
-          </ScrollView>
+                <ScrollView
+                  keyboardShouldPersistTaps="handled"
+                  style={{ flexGrow: 0 }}
+                >
+                  {detail.stocks.map((stock, index) => (
+                    <Card key={stock.id || index} style={{ marginBottom: 8 }}>
+                      <Text style={styles.label}>
+                        {stock.unknown
+                          ? 'Sayım gerekli'
+                          : (stock.estimated ? '≈ ' : '') +
+                            number(stock.quantity) +
+                            ' adet'}
+                      </Text>
+                      <Text style={styles.muted}>
+                        Birim alış maliyeti{' '}
+                        {stock.unitCost == null ? '—' : money(stock.unitCost)}
+                      </Text>
+                      <Text style={styles.muted}>
+                        Tahmini birim fiyat{' '}
+                        {stock.estimatedPrice == null
+                          ? '—'
+                          : money(stock.estimatedPrice)}
+                      </Text>
+                      <Text style={styles.muted}>
+                        {stock.purpose === 'breeding'
+                          ? 'Damızlık'
+                          : stock.purpose === 'sale'
+                            ? 'Satışa ayrılan stok'
+                            : 'Kullanım amacı belirtilmemiş'}
+                      </Text>
+                      {!!stock.lastUpdated && (
+                        <Text style={styles.muted}>
+                          Güncelleme {displayDate(stock.lastUpdated)}
+                        </Text>
+                      )}
+                      {stock.id && (
+                        <Button
+                          outline
+                          onPress={() => {
+                            setSelected(undefined);
+                            router.navigate({
+                              pathname: '/records',
+                              params: {
+                                screen: 'stock-operations',
+                                stock: stock.id!,
+                              },
+                            });
+                          }}
+                        >
+                          Stok işlemleri
+                        </Button>
+                      )}
+                      {stock.id && !stock.unknown && stock.quantity > 0 && (
+                        <Button
+                          outline
+                          icon="move"
+                          onPress={() => startTransfer([stock])}
+                        >
+                          Taşı
+                        </Button>
+                      )}
+                      {stock.id && !stock.unknown && stock.quantity > 0 && (
+                        <Button
+                          outline
+                          onPress={() => {
+                            setSelected(undefined);
+                            router.navigate({
+                              pathname: '/records',
+                              params: { screen: 'sales', stock: stock.id! },
+                            });
+                          }}
+                        >
+                          Sat
+                        </Button>
+                      )}
+                    </Card>
+                  ))}
+                </ScrollView>
+              </>
+            )
+          )}
         </Panel>
       )}
     </>

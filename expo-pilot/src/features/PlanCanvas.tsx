@@ -11,12 +11,7 @@ import Svg, {
   Text,
 } from 'react-native-svg';
 import { Button, color } from '../components/ui';
-import type {
-  Placement,
-  Point,
-  Rack,
-  Room,
-} from '../../../src/v2/types/layout';
+import type { Placement, Point, Rack, Room } from '../../../src/v2/types/layout';
 import {
   cuboidFaces,
   initialCamera,
@@ -40,6 +35,7 @@ export function PlanCanvas({
   onTank,
   mode,
   codeFor,
+  occupancy = {},
 }: {
   room: Room;
   racks: Rack[];
@@ -50,6 +46,10 @@ export function PlanCanvas({
   onTank: (id: string) => void;
   mode: '2D' | '3D';
   codeFor: (rack: Rack) => string;
+  occupancy?: Record<
+    string,
+    { total: number; occupied: number; pairs: number; brood: number }
+  >;
 }) {
   const [viewport, setViewport] = useState(home);
   const [width, setWidth] = useState(320);
@@ -195,9 +195,7 @@ export function PlanCanvas({
   return (
     <View
       style={local.frame}
-      onLayout={(event) =>
-        setWidth(Math.max(1, event.nativeEvent.layout.width))
-      }
+      onLayout={(event) => setWidth(Math.max(1, event.nativeEvent.layout.width))}
     >
       {mode === '2D' ? (
         <GestureDetector gesture={gesture}>
@@ -247,35 +245,124 @@ export function PlanCanvas({
                 stroke="#557b90"
                 strokeWidth={3}
               />
-              {racks.map((rack) => (
-                <G
-                  key={rack.id}
-                  transform={`translate(${rack.x} ${rack.z}) rotate(${rack.angle})`}
-                  accessibilityLabel={codeFor(rack)}
-                  onPress={() => onRack(rack.id)}
-                >
-                  <Rect
-                    x={-rack.w / 2}
-                    y={-rack.d / 2}
-                    width={rack.w}
-                    height={rack.d}
-                    rx={4}
-                    fill={rack.id === selectedRack ? '#ffda9e' : '#bfe8f1'}
-                    stroke="#23738e"
-                    strokeWidth={2}
-                  />
-                  <Text
-                    fill={color.ink}
-                    fontSize={14}
-                    fontWeight="700"
-                    textAnchor="middle"
-                    y={5}
-                    pointerEvents="none"
+              {racks.map((rack) => {
+                const summary = occupancy[rack.id];
+                const name = codeFor(rack);
+                const count = summary?.total
+                  ? summary.occupied + '/' + summary.total + ' dolu'
+                  : 'Taslak';
+                const details =
+                  summary &&
+                  [
+                    summary.pairs ? summary.pairs + ' çift' : '',
+                    summary.brood ? summary.brood + ' dam.' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                const size = Math.min(
+                  rack.d / (details ? 5.1 : 4.2),
+                  rack.w /
+                    (Math.max(
+                      name.length * 1.2,
+                      count.length,
+                      details?.length || 0,
+                    ) *
+                      0.65 +
+                      2),
+                );
+                const countWidth = rack.w * 0.72;
+                const segment = summary?.total ? countWidth / summary.total : 0;
+                const selected = rack.id === selectedRack;
+                return (
+                  <G
+                    key={rack.id}
+                    transform={`translate(${rack.x} ${rack.z}) rotate(${rack.angle})`}
+                    accessibilityLabel={name + ' · ' + count}
+                    onPress={() => onRack(rack.id)}
                   >
-                    {codeFor(rack)}
-                  </Text>
-                </G>
-              ))}
+                    <Rect
+                      x={-rack.w / 2}
+                      y={-rack.d / 2}
+                      width={rack.w}
+                      height={rack.d}
+                      rx={3}
+                      fill={selected ? '#ffebca' : '#e3edf2'}
+                      stroke={selected ? '#e18126' : '#137fa3'}
+                      strokeWidth={1.5}
+                    />
+                    <G
+                      transform={
+                        ((rack.angle % 360) + 360) % 360 === 180
+                          ? 'rotate(180)'
+                          : undefined
+                      }
+                      pointerEvents="none"
+                    >
+                      <Text
+                        textAnchor="middle"
+                        fill="#224962"
+                        fontSize={size * 1.25}
+                        fontWeight="700"
+                        y={size * (details ? -0.85 : -0.275)}
+                      >
+                        {name}
+                      </Text>
+                      <Text
+                        textAnchor="middle"
+                        fill="#164554"
+                        fontSize={size}
+                        y={size * (details ? 0.3 : 0.875)}
+                      >
+                        {count}
+                      </Text>
+                      {details ? (
+                        <Text
+                          textAnchor="middle"
+                          fill="#144d48"
+                          fontSize={size * 0.85}
+                          y={size * 1.45}
+                        >
+                          {details}
+                        </Text>
+                      ) : null}
+                      {summary?.total ? (
+                        summary.total <= 24 ? (
+                          Array.from({ length: summary.total }, (_, i) => (
+                            <Rect
+                              key={i}
+                              x={-countWidth / 2 + i * segment}
+                              y={rack.d * 0.35}
+                              width={segment - Math.min(segment * 0.15, 1.1)}
+                              height={rack.d * 0.085}
+                              rx={0.6}
+                              fill={i < summary.occupied ? '#278f68' : '#b9c9d0'}
+                            />
+                          ))
+                        ) : (
+                          <>
+                            <Rect
+                              x={-countWidth / 2}
+                              y={rack.d * 0.35}
+                              width={countWidth}
+                              height={rack.d * 0.085}
+                              rx={0.6}
+                              fill="#b9c9d0"
+                            />
+                            <Rect
+                              x={-countWidth / 2}
+                              y={rack.d * 0.35}
+                              width={segment * summary.occupied}
+                              height={rack.d * 0.085}
+                              rx={0.6}
+                              fill="#278f68"
+                            />
+                          </>
+                        )
+                      ) : null}
+                    </G>
+                  </G>
+                );
+              })}
             </Svg>
           </View>
         </GestureDetector>
@@ -306,9 +393,7 @@ export function PlanCanvas({
                   key={face.tank.id + '-' + face.i}
                   points={face.points.map((p) => p.x + ',' + p.y).join(' ')}
                   accessibilityLabel={
-                    face.i === 4
-                      ? 'Akvaryumu aç · ' + face.tank.code
-                      : undefined
+                    face.i === 4 ? 'Akvaryumu aç · ' + face.tank.code : undefined
                   }
                   accessible={Platform.OS === 'web' ? undefined : face.i === 4}
                   stroke={face.tank.id === selectedTank ? '#a85e00' : '#23738e'}
