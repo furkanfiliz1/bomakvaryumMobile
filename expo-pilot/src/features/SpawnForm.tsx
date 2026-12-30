@@ -171,26 +171,24 @@ export function SpawnForm({
             />
             {eggSite === 'tile' && (
               <>
-                {initialPairId && (
-                  <VisualTargetPicker
-                    plan={data.published?.plan}
-                    tanks={data.tanks}
-                    options={targets}
-                    value={target}
-                    onChange={setTarget}
-                    source={
-                      pair?.tankId
-                        ? pair.tankId + '|' + (pair.sectionId || 'main')
-                        : undefined
-                    }
-                    occupancy={[
-                      ...data.stocks,
-                      ...pairOccupancy(data.pairs),
-                      ...fryOccupancy(data.batches),
-                    ]}
-                    stepByStep
-                  />
-                )}
+                <VisualTargetPicker
+                  plan={data.published?.plan}
+                  tanks={data.tanks}
+                  options={targets}
+                  value={target}
+                  onChange={setTarget}
+                  source={
+                    pair?.tankId
+                      ? pair.tankId + '|' + (pair.sectionId || 'main')
+                      : undefined
+                  }
+                  occupancy={[
+                    ...data.stocks,
+                    ...pairOccupancy(data.pairs),
+                    ...fryOccupancy(data.batches),
+                  ]}
+                  stepByStep
+                />
                 <FormSelect
                   label="Hedef akvaryum"
                   value={targets.find(item => item.id === target)?.name}

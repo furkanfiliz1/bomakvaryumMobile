@@ -559,12 +559,21 @@ export function SpawnForm({
         onChange={id => setEggSite(id === 'aquarium' ? 'aquarium' : 'tile')}
       />
       {eggSite === 'tile' && (
-        <Choice
-          label="Yavru tankı"
-          value={target}
-          options={options}
-          onChange={setTarget}
-        />
+        <>
+          <VisualTarget
+            options={options}
+            value={target}
+            onChange={setTarget}
+            source={pair.tankId ? pair.tankId + '|' + (pair.sectionId || 'main') : undefined}
+            stepByStep
+          />
+          <Choice
+            label="Yavru tankı"
+            value={target}
+            options={options}
+            onChange={setTarget}
+          />
+        </>
       )}
       <Field
         label="Yumurta tarihi (YYYY-AA-GG)"
