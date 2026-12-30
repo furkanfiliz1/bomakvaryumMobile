@@ -20,8 +20,26 @@ export function ColonyPairForm({
   const tank = d.current.tanks.find(t => t.id === stock.tankId);
   const source =
     stock.tankId + '|' + (resolveSection(tank, stock.sectionId)?.id || 'main');
+  const pairedSections = new Set(
+    d.pairs.rows
+      .filter(pair => pair.isActive && pair.tankId)
+      .map(pair => {
+        const tank = d.current.tanks.find(item => item.id === pair.tankId);
+        return (
+          pair.tankId +
+          '|' +
+          (resolveSection(tank, pair.sectionId)?.id || 'main')
+        );
+      }),
+  );
   const options = d.current.rows
-    .filter(r => r.isActive && r.slot && r.tankId + '|' + r.slot !== source)
+    .filter(
+      r =>
+        r.isActive &&
+        r.slot &&
+        r.tankId + '|' + r.slot !== source &&
+        !pairedSections.has(r.tankId + '|' + r.slot),
+    )
     .map(r => ({
       id: r.tankId + '|' + r.slot,
       name: r.code + ' · ' + r.roomName,
@@ -70,6 +88,7 @@ export function ColonyPairForm({
         value={target}
         onChange={setTarget}
         source={source}
+        stepByStep
       />
       <Choice
         label="Hedef akvaryum"

@@ -32,7 +32,7 @@ const counts = [
   { id: 'exact', name: 'Net' },
   { id: 'unknown', name: 'Sayılmadı' },
 ];
-const sizes = grades.map((grade) => ({ id: grade, name: gradeLabel(grade) }));
+const sizes = grades.map(grade => ({ id: grade, name: gradeLabel(grade) }));
 
 export function PlacementEntry({
   tank,
@@ -40,18 +40,14 @@ export function PlacementEntry({
   fishes,
   hasPair,
   onClose,
-  onActions,
   onSaved,
-  onNext,
 }: {
   tank: Tank & { id: string };
   part: Partition;
   fishes: (Fish & { id: string })[];
   hasPair: boolean;
   onClose: () => void;
-  onActions: () => void;
   onSaved: () => void;
-  onNext?: () => void;
 }) {
   const [mode, setMode] = useState<EntryMode>('stock');
   const [category, setCategory] = useState('');
@@ -69,6 +65,8 @@ export function PlacementEntry({
   const [trialDay, setTrialDay] = useState(() => calendarDay(new Date()));
   const [busy, setBusy] = useState(false);
   const [details, setDetails] = useState(false);
+  const [expanded, setExpanded] = useState(true);
+  const [pairDetails, setPairDetails] = useState(true);
   const [error, setError] = useState('');
   const [queued, setQueued] = useState<
     { label: string; group?: EntryGroup; pair?: PairInput }[]
@@ -78,16 +76,16 @@ export function PlacementEntry({
 
   const categoryOptions = [
     ...new Map(
-      fishes.map((fish) => [
+      fishes.map(fish => [
         fish.categoryId || 'uncategorized',
         fish.categoryName || 'Kategorisiz',
       ]),
     ).entries(),
   ].map(([id, name]) => ({ id, name }));
   const fishOptions = fishes.filter(
-    (fish) => !category || (fish.categoryId || 'uncategorized') === category,
+    fish => !category || (fish.categoryId || 'uncategorized') === category,
   );
-  const fish = fishes.find((item) => item.id === fishId);
+  const fish = fishes.find(item => item.id === fishId);
   const defaultCode = [tank.code || tank.name, sectionName(tank, part.id)]
     .filter(Boolean)
     .join('-');
@@ -114,7 +112,7 @@ export function PlacementEntry({
       );
     const target = { tankId: tank.id, sectionId: part.id };
     if (mode === 'pair') {
-      if (hasPair || queued.some((r) => r.pair))
+      if (hasPair || queued.some(r => r.pair))
         throw Error(
           'Bu bölümde zaten aktif veya eklenmek üzere seçilmiş çift var.',
         );
@@ -178,12 +176,14 @@ export function PlacementEntry({
       setPrice(undefined);
       setCode('');
       setDetails(false);
+      setExpanded(true);
+      setPairDetails(true);
       setError('');
     } catch (e) {
       setError(errorMessage(e));
     }
   }
-  async function save(next = false) {
+  async function save() {
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
@@ -194,14 +194,14 @@ export function PlacementEntry({
         !fishId && queued.length && !quantity.trim()
           ? queued
           : [...queued, currentGroup()];
-      const pairs = rows.flatMap((r) => (r.pair ? [r.pair] : []));
+      const pairs = rows.flatMap(r => (r.pair ? [r.pair] : []));
       if (pairs.length > 1) throw Error('Bir bölüme tek çift eklenebilir.');
-      const groups = rows.flatMap((r) => (r.group ? [r.group] : []));
+      const groups = rows.flatMap(r => (r.group ? [r.group] : []));
       op.current ||= operationId();
       await receiveMany(groups, op.current, pairs[0]);
-      if (next && onNext) onNext();
-      else onSaved();
+      onSaved();
     } catch (issue) {
+      setExpanded(true);
       setError(errorMessage(issue));
     } finally {
       setBusy(false);
@@ -211,18 +211,23 @@ export function PlacementEntry({
 
   return (
     <Dialog
-      title={locationName(tank, part.id) + ' · Akvaryuma ekle'}
+      title={'Balık ekle · ' + locationName(tank, part.id)}
       onClose={onClose}
       busy={busy}
-      headerAction={
-        <Button
-          label="Akvaryum işlemleri"
-          outline
-          onPress={onActions}
-          disabled={busy}
+      footer={
+        <View
+          style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}
         >
-          İşlemler
-        </Button>
+          <Button outline onPress={onClose} disabled={busy}>
+            İptal
+          </Button>
+          <Button
+            onPress={() => void save()}
+            disabled={busy || (mode === 'pair' && hasPair && !queued.length)}
+          >
+            {busy ? 'Kaydediliyor…' : 'Kaydet'}
+          </Button>
+        </View>
       }
     >
       <Text style={styles.muted}>
@@ -245,201 +250,216 @@ export function PlacementEntry({
           </Button>
         </View>
       ))}
-      <Text style={styles.label}>
-        {queued.length + 1}. balık grubu · Giriş şekli
-      </Text>
-      <Segments
-        label="Giriş şekli"
-        options={modes}
-        value={mode}
-        onChange={selectMode}
-      />
-      {mode === 'pair' && hasPair ? (
-        <Notice warning>Bu bölümde zaten aktif çift var.</Notice>
-      ) : (
-        <>
-          {categoryOptions.length > 1 && (
-            <Choice
-              label="Balık kategorisi"
-              value={category}
-              options={[
-                { id: '', name: 'Tüm kategoriler' },
-                ...categoryOptions,
-              ]}
-              onChange={(next) => {
-                if (next === category) return;
-                setCategory(next);
-                setFish('');
-                setFemale('');
-                setPrice(undefined);
-              }}
-            />
-          )}
-          <Choice
-            label={mode === 'pair' ? 'Erkek türü' : 'Balık türü'}
-            value={fishId}
-            options={fishOptions}
-            onChange={(next) => {
-              setFish(next);
-              setFemale('');
-              setPrice(undefined);
-            }}
+      <Button outline disabled={busy} onPress={() => setExpanded(!expanded)}>
+        {fish?.name || queued.length + 1 + '. balık grubu'} ·{' '}
+        {modes.find(item => item.value === mode)?.label} {expanded ? '⌃' : '⌄'}
+      </Button>
+      {expanded && (
+        <View
+          style={{
+            gap: 9,
+            padding: 10,
+            borderWidth: 1,
+            borderColor: '#d7e4e9',
+            borderRadius: 10,
+          }}
+        >
+          <Text style={styles.label}>Giriş şekli</Text>
+          <Segments
+            label="Giriş şekli"
+            options={modes}
+            value={mode}
+            onChange={selectMode}
           />
-          {mode === 'pair' ? (
-            <>
-              <Choice
-                label="Dişi türü"
-                value={femaleId}
-                options={[{ id: '', name: 'Erkekle aynı tür' }, ...fishes]}
-                onChange={setFemale}
-              />
-              <Choice
-                label="Çift durumu"
-                value={trial}
-                options={[
-                  { id: 'production', name: 'Üretim çifti' },
-                  { id: 'trial', name: 'Deneme çifti' },
-                ]}
-                onChange={setTrial}
-              />
-              {trial === 'trial' && (
-                <Field
-                  label="Deneme başlangıcı"
-                  placeholder="YYYY-AA-GG"
-                  value={trialDay}
-                  onChangeText={setTrialDay}
-                />
-              )}
-              <Field
-                label="Çift kodu"
-                placeholder={defaultCode}
-                value={code}
-                onChangeText={setCode}
-              />
-            </>
+          {mode === 'pair' && hasPair ? (
+            <Notice warning>Bu bölümde zaten aktif çift var.</Notice>
           ) : (
             <>
-              <Text style={styles.label}>Boy grubu</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
-                {sizes.map((o) => (
-                  <View key={o.id} style={{ width: '32%' }}>
-                    <Button
-                      outline={grade !== o.id}
-                      onPress={() => {
-                        setGrade(o.id);
-                        setPrice(undefined);
-                      }}
-                    >
-                      {o.name}
-                    </Button>
-                  </View>
-                ))}
-              </View>
-              <Text style={styles.label}>Sayım türü</Text>
-              <Segments
-                label="Sayım türü"
-                value={count}
-                options={counts.map((c) => ({ value: c.id, label: c.name }))}
-                onChange={setCount}
+              {categoryOptions.length > 0 && (
+                <Choice
+                  label="Balık kategorisi"
+                  value={
+                    category ||
+                    (categoryOptions.length === 1 ? categoryOptions[0].id : '')
+                  }
+                  options={[
+                    { id: '', name: 'Tüm kategoriler' },
+                    ...categoryOptions,
+                  ]}
+                  onChange={next => {
+                    if (next === category) return;
+                    setCategory(next);
+                    setFish('');
+                    setFemale('');
+                    setPrice(undefined);
+                  }}
+                />
+              )}
+              <Choice
+                label={mode === 'pair' ? 'Erkek türü' : 'Balık türü'}
+                value={fishId}
+                options={fishOptions}
+                onChange={next => {
+                  setFish(next);
+                  setFemale('');
+                  setPrice(undefined);
+                }}
               />
-              {count !== 'unknown' && (
-                <Field
-                  label="Adet"
-                  keyboardType="number-pad"
-                  value={quantity}
-                  onChangeText={setQuantity}
-                />
-              )}
-              {count !== 'unknown' && (
-                <View
-                  style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}
-                >
-                  {[10, 50, 100].map((n) => (
-                    <Button
-                      key={n}
-                      outline
-                      onPress={() =>
-                        setQuantity(String((Number(quantity) || 0) + n))
-                      }
-                    >
-                      +{n}
-                    </Button>
-                  ))}
-                </View>
-              )}
-              {selling && (
-                <Field
-                  label="Tahmini birim fiyat"
-                  keyboardType="decimal-pad"
-                  value={price}
-                  onChangeText={setPrice}
-                />
-              )}
-              <Button outline onPress={() => setDetails(!details)}>
-                {purpose === 'sale' && mode === 'stock' ? 'Satış' : 'Üretim'} ·{' '}
-                {origin === 'own' ? 'Kendi üretim' : 'Alış'}{' '}
-                {details ? '⌃' : '⌄'}
-              </Button>
-              {details && (
+              {mode === 'pair' ? (
                 <>
-                  {mode === 'stock' && (
-                    <Choice
-                      label="Kullanım amacı"
-                      value={purpose}
-                      options={[
-                        { id: 'sale', name: 'Satış' },
-                        { id: 'breeding', name: 'Üretim' },
-                      ]}
-                      onChange={setPurpose}
+                  <Choice
+                    label="Çift durumu"
+                    value={trial}
+                    options={[
+                      { id: 'production', name: 'Üretim çifti' },
+                      { id: 'trial', name: 'Deneme çifti' },
+                    ]}
+                    onChange={setTrial}
+                  />
+                  {trial === 'trial' && (
+                    <Field
+                      label="Deneme başlangıcı"
+                      placeholder="YYYY-AA-GG"
+                      value={trialDay}
+                      onChangeText={setTrialDay}
                     />
                   )}
-                  <Choice
-                    label="Stok kaynağı"
-                    value={origin}
-                    options={[
-                      { id: 'own', name: 'Kendi üretim' },
-                      { id: 'purchase', name: 'Alış' },
-                    ]}
-                    onChange={setOrigin}
+                  <Button outline onPress={() => setPairDetails(!pairDetails)}>
+                    Dişi:{' '}
+                    {fishes.find(item => item.id === femaleId)?.name ||
+                      fish?.name ||
+                      'Erkekle aynı tür'}{' '}
+                    · Kod: {code || defaultCode} {pairDetails ? '⌃' : '⌄'}
+                  </Button>
+                  {pairDetails && (
+                    <>
+                      <Choice
+                        label="Dişi türü"
+                        value={femaleId}
+                        options={[
+                          { id: '', name: 'Erkekle aynı tür' },
+                          ...fishes,
+                        ]}
+                        onChange={setFemale}
+                      />
+                      <Field
+                        label="Çift kodu"
+                        placeholder={defaultCode}
+                        value={code}
+                        onChangeText={setCode}
+                      />
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Text style={styles.label}>Boy grubu</Text>
+                  <View
+                    style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}
+                  >
+                    {sizes.map(o => (
+                      <View key={o.id} style={{ width: '32%' }}>
+                        <Button
+                          outline={grade !== o.id}
+                          onPress={() => {
+                            setGrade(o.id);
+                            setPrice(undefined);
+                          }}
+                        >
+                          {o.name}
+                        </Button>
+                      </View>
+                    ))}
+                  </View>
+                  <Text style={styles.label}>Sayım türü</Text>
+                  <Segments
+                    label="Sayım türü"
+                    value={count}
+                    options={counts.map(c => ({ value: c.id, label: c.name }))}
+                    onChange={setCount}
                   />
-                  {origin === 'purchase' && (
+                  {count !== 'unknown' && (
                     <Field
-                      label="Birim alış maliyeti"
-                      keyboardType="decimal-pad"
-                      value={cost}
-                      onChangeText={setCost}
+                      label="Adet"
+                      keyboardType="number-pad"
+                      value={quantity}
+                      onChangeText={setQuantity}
                     />
+                  )}
+                  {count !== 'unknown' && (
+                    <View
+                      style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}
+                    >
+                      {[10, 50, 100].map(n => (
+                        <Button
+                          key={n}
+                          outline
+                          onPress={() =>
+                            setQuantity(String((Number(quantity) || 0) + n))
+                          }
+                        >
+                          +{n}
+                        </Button>
+                      ))}
+                    </View>
+                  )}
+                  {selling && (
+                    <Field
+                      label="Tahmini birim fiyat"
+                      keyboardType="decimal-pad"
+                      value={price}
+                      onChangeText={setPrice}
+                    />
+                  )}
+                  <Button outline onPress={() => setDetails(!details)}>
+                    {purpose === 'sale' && mode === 'stock'
+                      ? 'Satış'
+                      : 'Üretim'}{' '}
+                    · {origin === 'own' ? 'Kendi üretim' : 'Alış'}{' '}
+                    {details ? '⌃' : '⌄'}
+                  </Button>
+                  {details && (
+                    <>
+                      {mode === 'stock' && (
+                        <Choice
+                          label="Kullanım amacı"
+                          value={purpose}
+                          options={[
+                            { id: 'sale', name: 'Satış' },
+                            { id: 'breeding', name: 'Üretim' },
+                          ]}
+                          onChange={setPurpose}
+                        />
+                      )}
+                      <Choice
+                        label="Stok kaynağı"
+                        value={origin}
+                        options={[
+                          { id: 'own', name: 'Kendi üretim' },
+                          { id: 'purchase', name: 'Alış' },
+                        ]}
+                        onChange={setOrigin}
+                      />
+                      {origin === 'purchase' && (
+                        <Field
+                          label="Birim alış maliyeti"
+                          keyboardType="decimal-pad"
+                          value={cost}
+                          onChangeText={setCost}
+                        />
+                      )}
+                    </>
                   )}
                 </>
               )}
             </>
           )}
-          {error && <Notice warning>{error}</Notice>}
-          <Button
-            outline
-            disabled={busy || queued.length >= 19}
-            onPress={addGroup}
-          >
-            + Balık grubu ekle
-          </Button>
-          {onNext && (
-            <Button outline disabled={busy} onPress={() => void save(true)}>
-              Kaydet ve sonraki tanka geç
-            </Button>
-          )}
-          <Button onPress={() => void save()} disabled={busy}>
-            {busy
-              ? 'Kaydediliyor…'
-              : queued.length
-                ? 'Tümünü kaydet'
-                : mode === 'pair'
-                  ? 'Çifti kaydet'
-                  : mode === 'colony'
-                    ? 'Koloniyi kaydet'
-                    : 'Stoku kaydet'}
-          </Button>
-        </>
+        </View>
       )}
+      {error && <Notice warning>{error}</Notice>}
+      <Button outline disabled={busy || queued.length >= 19} onPress={addGroup}>
+        + Balık grubu ekle
+      </Button>
     </Dialog>
   );
 }

@@ -5,20 +5,13 @@ import {
   type Href,
 } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
-import { Choice, Panel } from '../../components/choice';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Choice } from '../../components/choice';
 import {
   Button,
   color,
   Loading,
   Notice,
-  number,
   Segments,
   styles,
 } from '../../components/ui';
@@ -28,14 +21,18 @@ import { PlanCanvas } from '../../features/PlanCanvas';
 import { PlacementEntry } from '../../features/PlacementEntry';
 import { PlacementViewer } from '../../features/PlacementViewer';
 import { SpawnForm } from '../../features/SpawnForm';
-import { QuickTransfer, type TransferSource } from '../../features/QuickTransfer';
+import { QuickTransfer } from '../../features/QuickTransfer';
 import {
   pairOccupancy,
   rackOccupancy,
 } from '../../../../src/v2/utils/layoutOccupancy';
 import { fryOccupancy } from '../../../../src/v2/utils/tankRisk';
 import type { ViewerEvent } from '../../features/placementViewerContract';
-import { partitions, resolveSection } from '../../../../src/v2/utils/partitions';
+import { partitions } from '../../../../src/v2/utils/partitions';
+
+import { TankDetail } from '../../../../src/v2/mobile/InventoryScreens';
+import { DataProvider, useDataV2 } from '../../../../src/v2/mobile/data';
+import { Dialog } from '../../components/BusinessFormUI';
 
 const views = [
   { value: 'floor', label: 'Kat planı' },
@@ -48,12 +45,7 @@ export default function PlacementScreen() {
   const { data, dataError, refresh } = usePilot();
   const router = useRouter();
   const focused = useIsFocused();
-  const [panel, setPanel] = useState<'entry' | 'actions' | null>(null);
-  const [spawnPair, setSpawnPair] = useState<string>();
-  const [spawnSaved, setSpawnSaved] = useState(false);
-  const [transfer, setTransfer] = useState<TransferSource>();
-  const [transferBusy, setTransferBusy] = useState(false);
-  const [transferSaved, setTransferSaved] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const params = useLocalSearchParams<{ tank?: string; section?: string }>();
   const opened = useRef('');
   const { height } = useWindowDimensions();
@@ -67,7 +59,7 @@ export default function PlacementScreen() {
   const plan = data?.published?.plan;
   const occupancy = useMemo(() => {
     if (!plan || !data) return {};
-    const tankById = new Map(data.tanks.map((tank) => [tank.id, tank]));
+    const tankById = new Map(data.tanks.map(tank => [tank.id, tank]));
     const rows = [
       ...data.stocks,
       ...fryOccupancy(data.batches),
@@ -85,12 +77,12 @@ export default function PlacementScreen() {
       [...byRack].map(([id, tanks]) => [id, rackOccupancy(tanks, rows)]),
     );
   }, [data, plan]);
-  const requestedTank = plan?.tanks.find((item) => item.id === params.tank);
+  const requestedTank = plan?.tanks.find(item => item.id === params.tank);
   const requestedRack = plan?.racks.find(
-    (item) => item.id === requestedTank?.rackId,
+    item => item.id === requestedTank?.rackId,
   );
   const requestedRoom = plan?.rooms.find(
-    (item) => item.id === requestedRack?.roomId,
+    item => item.id === requestedRack?.roomId,
   );
   const requestedKey = params.tank
     ? params.tank + '/' + (params.section || '')
@@ -114,8 +106,14 @@ export default function PlacementScreen() {
     setTank(requestedTank.id);
     setPart(params.section || '');
     setMode('front');
-    setPanel('actions');
-  }, [requestedKey, requestedTank, requestedRack, requestedRoom, params.section]);
+    setDetailOpen(true);
+  }, [
+    requestedKey,
+    requestedTank,
+    requestedRack,
+    requestedRoom,
+    params.section,
+  ]);
   if (dataError) return <Notice warning>{dataError}</Notice>;
   if (!data) return <Loading />;
   if (!plan)
@@ -134,113 +132,67 @@ export default function PlacementScreen() {
         </Button>
       </View>
     );
-  const floor = plan.floors.find((item) => item.id === floorId) || plan.floors[0];
+  const floor = plan.floors.find(item => item.id === floorId) || plan.floors[0];
   const rooms = plan.rooms.filter(
-    (item) => item.floorId === floor?.id && item.kind === 'room',
+    item => item.floorId === floor?.id && item.kind === 'room',
   );
-  const areas = plan.rooms.filter((item) => item.floorId === floor?.id);
-  const room = rooms.find((item) => item.id === roomId) || rooms[0];
-  const racks = plan.racks.filter((item) => item.roomId === room?.id);
-  const rack = racks.find((item) => item.id === rackId);
-  const tanks = plan.tanks.filter((item) =>
-    racks.some((parent) => parent.id === item.rackId),
+  const areas = plan.rooms.filter(item => item.floorId === floor?.id);
+  const room = rooms.find(item => item.id === roomId) || rooms[0];
+  const racks = plan.racks.filter(item => item.roomId === room?.id);
+  const rack = racks.find(item => item.id === rackId);
+  const tanks = plan.tanks.filter(item =>
+    racks.some(parent => parent.id === item.rackId),
   );
-  const rackTanks = tanks.filter((item) => item.rackId === rack?.id);
-  const tank = rackTanks.find((item) => item.id === tankId);
-  const record = data.tanks.find((item) => item.id === tank?.id);
+  const rackTanks = tanks.filter(item => item.rackId === rack?.id);
+  const tank = rackTanks.find(item => item.id === tankId);
+  const record = data.tanks.find(item => item.id === tank?.id);
   const frontRack = rack || racks[0];
   const parts = record ? partitions(record) : [];
-  const part = parts.find((item) => item.id === partId) || parts[0];
-  const nextEntries = plan.tanks
-    .flatMap((p) => {
-      const t = data.tanks.find((t) => t.id === p.id && t.isActive);
-      return t
-        ? partitions(t).map((part) => ({
-            tank: p.id,
-            section: part.id,
-            label: part.label || t.code || p.code,
-          }))
-        : [];
-    })
-    .sort((a, b) => a.label.localeCompare(b.label, 'tr', { numeric: true }));
-  const nextEntryIndex = nextEntries.findIndex(
-    (x) => x.tank === tank?.id && x.section === part?.id,
-  );
-  const nextEntry =
-    nextEntryIndex >= 0 ? nextEntries[nextEntryIndex + 1] : undefined;
-  const entryTank =
-    record?.isActive && record.id && part
-      ? { ...record, id: record.id }
-      : undefined;
-  const locationMatches = (item: {
-    tankId?: string | null;
-    sectionId?: string;
-  }) =>
-    !!tank &&
-    item.tankId === tank.id &&
-    (!part ||
-      (!!record &&
-        resolveSection(record, item.sectionId || 'main')?.id === part.id));
-  const stocks = data.stocks.filter(
-    (item) => locationMatches(item) && (item.unknown || item.quantity > 0),
-  );
-  const batches = data.batches.filter(
-    (item) => locationMatches(item) && item.stage !== 'closed',
-  );
-  const eggs = data.batches.filter(
-    (item) => locationMatches(item) && item.stage === 'eggs' && !item.firstCheck,
-  );
-  const pairs = data.pairs.filter(
-    (item) => locationMatches(item) && item.isActive,
-  );
+  const part = parts.find(item => item.id === partId) || parts[0];
   function openRoom(id: string) {
     setRoom(id);
-    setPanel(null);
+    setDetailOpen(false);
     setRack('');
     setTank('');
     setPart('');
-    setMode((current) => (current === 'floor' ? '2D' : current));
+    setMode(current => (current === 'floor' ? '2D' : current));
   }
   function openRack(id: string) {
     setRack(id);
     const firstTank =
       mode === '2D' || (mode === '3D' && viewerUnavailable)
-        ? tanks.find((item) => item.rackId === id)?.id
+        ? tanks.find(item => item.rackId === id)?.id
         : undefined;
     setTank(firstTank || '');
     setPart('');
-    setPanel(null);
+    setDetailOpen(false);
     if (mode === '2D') setMode('front');
   }
   function openTank(id: string, section?: string, inspect = true) {
-    const next = plan?.tanks.find((item) => item.id === id);
-    const nextRack = plan?.racks.find((item) => item.id === next?.rackId);
-    const nextRoom = plan?.rooms.find((item) => item.id === nextRack?.roomId);
+    const next = plan?.tanks.find(item => item.id === id);
+    const nextRack = plan?.racks.find(item => item.id === next?.rackId);
+    const nextRoom = plan?.rooms.find(item => item.id === nextRack?.roomId);
     if (!next || !nextRack || nextRoom?.kind !== 'room') return;
     setFloor(nextRoom.floorId);
     setRoom(nextRoom.id);
     setRack(nextRack.id);
     setTank(next.id);
     setPart(section || '');
-    setPanel(inspect ? 'actions' : null);
+    setDetailOpen(inspect);
   }
   function viewerEvent(event: ViewerEvent) {
     if (event.kind === 'tank') openTank(event.id, event.section, event.inspect);
     if (event.kind === 'room') {
       const nextRoom = plan?.rooms.find(
-        (item) => item.id === event.id && item.kind === 'room',
+        item => item.id === event.id && item.kind === 'room',
       );
       if (!nextRoom) return;
       setFloor(nextRoom.floorId);
       openRoom(nextRoom.id);
     }
   }
-  function startTransfer(source: TransferSource) {
-    setTransferSaved(false);
-    setTransfer(source);
-  }
   function openOperation(route: Href) {
-    setPanel(null);
+    setDetailOpen(false);
     router.navigate(route);
   }
   const richMode = mode === 'front' || mode === '3D' ? mode : undefined;
@@ -256,8 +208,6 @@ export default function PlacementScreen() {
         <Text accessibilityRole="header" style={styles.pageTitle}>
           Yerleşim
         </Text>
-        {transferSaved && <Notice>Taşıma kaydedildi.</Notice>}
-        {spawnSaved && <Notice>Yumurta partisi kaydedildi.</Notice>}
         <View style={local.row}>
           <Button
             outline
@@ -289,9 +239,9 @@ export default function PlacementScreen() {
             label="Kat seç"
             options={plan.floors}
             value={floor?.id}
-            onChange={(id) => {
+            onChange={id => {
               setFloor(id);
-              setPanel(null);
+              setDetailOpen(false);
               setRoom('');
               setRack('');
               setTank('');
@@ -308,9 +258,9 @@ export default function PlacementScreen() {
         <Segments
           options={views}
           value={mode}
-          onChange={(next) => {
+          onChange={next => {
             setMode(next);
-            setPanel(null);
+            setDetailOpen(false);
           }}
           label="Yerleşim görünümü"
         />
@@ -357,20 +307,20 @@ export default function PlacementScreen() {
         ) : mode === 'front' ? (
           <RackFront
             rack={frontRack}
-            tanks={tanks.filter((item) => item.rackId === frontRack?.id)}
+            tanks={tanks.filter(item => item.rackId === frontRack?.id)}
             selected={tank?.id}
             onTank={openTank}
-            status={(id) => {
-              const stock = data.stocks.filter((item) => item.tankId === id);
+            status={id => {
+              const stock = data.stocks.filter(item => item.tankId === id);
               if (
-                stock.some((item) => item.unknown) ||
+                stock.some(item => item.unknown) ||
                 data.batches.some(
-                  (item) => item.tankId === id && item.stage === 'eggs',
+                  item => item.tankId === id && item.stage === 'eggs',
                 )
               )
                 return 'warning';
-              return stock.some((item) => item.quantity > 0) ||
-                data.pairs.some((item) => item.isActive && item.tankId === id)
+              return stock.some(item => item.quantity > 0) ||
+                data.pairs.some(item => item.isActive && item.tankId === id)
                 ? 'active'
                 : 'empty';
             }}
@@ -386,7 +336,7 @@ export default function PlacementScreen() {
             selectedTank={tankId}
             onRack={openRack}
             onTank={openTank}
-            codeFor={(item) => item.name || item.prefix}
+            codeFor={item => item.name || item.prefix}
             occupancy={occupancy}
           />
         ) : (
@@ -402,285 +352,108 @@ export default function PlacementScreen() {
             />
           </View>
         )}
-        {focused &&
-          tank &&
-          (panel === 'actions' || (panel === 'entry' && !entryTank)) && (
-            <Panel
-              compact={!transfer && !spawnPair}
-              title={
-                transfer
-                  ? 'batch' in transfer
-                    ? 'Yavru taşı'
-                    : 'Balık taşı'
-                  : spawnPair
-                    ? 'Çiftten yavru al'
-                    : part?.label || record?.code || tank.code
+        {focused && detailOpen && tank && (
+          <DataProvider>
+            <PlacementTank
+              tankId={tank.id}
+              section={part?.id}
+              onSectionChange={setPart}
+              onClose={() => setDetailOpen(false)}
+              onSell={id =>
+                openOperation({
+                  pathname: '/records',
+                  params: { screen: 'sales', stock: id },
+                })
               }
-              subtitle={
-                transfer || spawnPair
-                  ? undefined
-                  : [room?.name, rack?.name].filter(Boolean).join(' · ')
-              }
-              onClose={() => {
-                if (transferBusy) return;
-                if (transfer) setTransfer(undefined);
-                else if (spawnPair) setSpawnPair(undefined);
-                else setPanel(null);
-              }}
-            >
-              {transfer ? (
-                <QuickTransfer
-                  source={transfer}
-                  data={data}
-                  onBusy={setTransferBusy}
-                  onSaved={() => {
-                    setTransfer(undefined);
-                    setPanel(null);
-                    setTransferSaved(true);
-                    refresh();
-                  }}
-                />
-              ) : spawnPair ? (
-                <SpawnForm
-                  key={spawnPair}
-                  embedded
-                  initialPairId={spawnPair}
-                  onBusy={setTransferBusy}
-                  onClose={() => setSpawnPair(undefined)}
-                  onSaved={() => {
-                    setSpawnPair(undefined);
-                    setSpawnSaved(true);
-                  }}
-                />
-              ) : (
-                <>
-                  {record?.isActive && part && (
-                    <Button icon="plus" onPress={() => setPanel('entry')}>
-                      Balık ekle
-                    </Button>
-                  )}
-                  <ScrollView
-                    style={local.actionsScroll}
-                    contentContainerStyle={local.actionsContent}
-                    keyboardShouldPersistTaps="handled"
-                  >
-                    {rackTanks.length > 1 && (
-                      <Segments
-                        label="Set içindeki akvaryumlar"
-                        options={rackTanks.map((item) => ({
-                          value: item.id,
-                          label: item.code,
-                        }))}
-                        value={tank.id}
-                        onChange={openTank}
-                      />
-                    )}
-                    {parts.length > 1 && (
-                      <Segments
-                        label="Akvaryum bölümleri"
-                        options={parts.map((item, i) => ({
-                          value: item.id,
-                          label: item.label || 'Bölüm ' + (i + 1),
-                        }))}
-                        value={part.id}
-                        onChange={setPart}
-                      />
-                    )}
-                    {eggs.length > 0 && (
-                      <Notice warning>
-                        {eggs.filter((item) => item.eggSite === 'aquarium')
-                          .length > 0
-                          ? 'Akvaryumda yumurta'
-                          : eggs.length + ' fayans bekliyor'}
-                      </Notice>
-                    )}
-                    {pairs.map((pair) => (
-                      <View key={pair.id} style={local.row}>
-                        <Text style={[styles.label, { flex: 1 }]}>
-                          {pair.maleFishName} / {pair.femaleFishName} · Damızlık
-                          çift
-                        </Text>
-                        <Button
-                          outline
-                          onPress={() => {
-                            setSpawnSaved(false);
-                            setSpawnPair(pair.id);
-                          }}
-                        >
-                          Yavru al
-                        </Button>
-                      </View>
-                    ))}
-                    {record?.isActive && part && (
-                      <Button
-                        outline
-                        onPress={() =>
-                          openOperation({
-                            pathname: '/records',
-                            params: {
-                              screen: 'tank-detail',
-                              tank: tank.id,
-                              section: part.id,
-                              source: 'placement',
-                            },
-                          })
-                        }
-                      >
-                        Bölme ve akvaryum işlemleri
-                      </Button>
-                    )}
-                    {batches.map((batch) => (
-                      <View key={batch.id} style={{ gap: 6 }}>
-                        <Text style={styles.label}>
-                          {batch.fishTypeName} ·{' '}
-                          {batch.stage === 'eggs' ? 'Yumurta' : 'Yavru'} ·{' '}
-                          {batch.quantity ?? batch.eggQuantity ?? 'Sayılmadı'}
-                        </Text>
-                        <View style={local.row}>
-                          <Button
-                            outline
-                            onPress={() => startTransfer({ batch })}
-                          >
-                            Yavru taşı
-                          </Button>
-                          {!batch.firstCheck &&
-                            !batch.productionReleased &&
-                            !batch.growoutCheckpoint &&
-                            !batch.parentBatchId &&
-                            !batch.sourceBatchIds?.length && (
-                              <Button
-                                outline
-                                onPress={() =>
-                                  openOperation({
-                                    pathname: '/records',
-                                    params: {
-                                      screen: 'fry',
-                                      batch: batch.id,
-                                      operation: 'check',
-                                      source: 'placement',
-                                      tank: tank.id,
-                                      section: part?.id,
-                                    },
-                                  })
-                                }
-                              >
-                                İlk kontrol
-                              </Button>
-                            )}
-                        </View>
-                      </View>
-                    ))}
-                    {stocks.map((stock, index) => (
-                      <View key={stock.id || index} style={{ gap: 6 }}>
-                        <Text style={styles.label}>
-                          {stock.fishTypeName || 'Balık'} ·{' '}
-                          {stock.unknown
-                            ? 'Sayım gerekli'
-                            : (stock.estimated ? '≈ ' : '') +
-                              number(stock.quantity) +
-                              ' adet'}
-                        </Text>
-                        {stock.id && (
-                          <View style={[local.row, { flexWrap: 'wrap' }]}>
-                            <Button
-                              outline
-                              onPress={() =>
-                                openOperation({
-                                  pathname: '/records',
-                                  params: {
-                                    screen: 'stock-operations',
-                                    stock: stock.id!,
-                                    operation: 'count',
-                                    source: 'placement',
-                                  },
-                                })
-                              }
-                            >
-                              Sayım
-                            </Button>
-                            {!stock.unknown && stock.quantity > 0 && (
-                              <Button
-                                outline
-                                onPress={() => startTransfer({ stock })}
-                              >
-                                Taşı
-                              </Button>
-                            )}
-                            {stock.colony &&
-                              !stock.unknown &&
-                              stock.quantity >= 2 && (
-                                <Button
-                                  outline
-                                  onPress={() =>
-                                    openOperation({
-                                      pathname: '/records',
-                                      params: {
-                                        screen: 'stock-operations',
-                                        stock: stock.id!,
-                                        operation: 'pair',
-                                        source: 'placement',
-                                      },
-                                    })
-                                  }
-                                >
-                                  Çift ayır
-                                </Button>
-                              )}
-                            <Button
-                              outline
-                              onPress={() =>
-                                openOperation({
-                                  pathname: '/records',
-                                  params: {
-                                    screen: 'stock-operations',
-                                    stock: stock.id!,
-                                    source: 'placement',
-                                  },
-                                })
-                              }
-                            >
-                              Diğer işlemler
-                            </Button>
-                          </View>
-                        )}
-                      </View>
-                    ))}
-                    {!stocks.length && !pairs.length && !batches.length && (
-                      <Text style={styles.muted}>Bu bölümde kayıt yok.</Text>
-                    )}
-                  </ScrollView>
-                </>
-              )}
-            </Panel>
-          )}
-        {focused && panel === 'entry' && entryTank && part && (
-          <PlacementEntry
-            key={entryTank.id + '|' + part.id}
-            tank={entryTank}
-            part={part}
-            fishes={data.fishes || []}
-            hasPair={pairs.length > 0}
-            onClose={() => setPanel(null)}
-            onActions={() => setPanel('actions')}
-            onNext={
-              nextEntry
-                ? () => {
-                    openTank(nextEntry.tank, nextEntry.section, false);
-                    setPanel('entry');
-                    refresh();
-                  }
-                : undefined
-            }
-            onSaved={() => {
-              setPanel(null);
-              refresh();
-            }}
-          />
+            />
+          </DataProvider>
         )}
       </View>
     </View>
   );
 }
+function PlacementTank({
+  tankId,
+  section,
+  onSectionChange,
+  onClose,
+  onSell,
+}: {
+  tankId: string;
+  section?: string;
+  onSectionChange: (id: string) => void;
+  onClose: () => void;
+  onSell: (id?: string) => void;
+}) {
+  const { data, refresh } = usePilot();
+  const inventory = useDataV2();
+  const rows = inventory.current.rows.filter(
+    r => r.tankId === tankId && r.slot,
+  );
+  const row = rows.find(r => r.slot === section) || rows[0];
+  const activeSection =
+    row && partitions(row).find(part => part.id === row.slot);
+  if (!data || !row || !activeSection)
+    return (
+      <Dialog title="Akvaryum" onClose={onClose}>
+        <Notice>
+          {inventory.error ||
+            (inventory.ready
+              ? 'Akvaryum kaydı bulunamadı.'
+              : 'Akvaryum yükleniyor…')}
+        </Notice>
+      </Dialog>
+    );
+  return (
+    <TankDetail
+      key={row.tankId + '|' + row.slot}
+      row={row}
+      onClose={() => {
+        refresh();
+        onClose();
+      }}
+      onSectionChange={onSectionChange}
+      onSellStock={stock => onSell(stock.id)}
+      addToCart={() => {
+        throw Error('Satış sepetini açın.');
+      }}
+      renderEntry={(close, saved) => (
+        <PlacementEntry
+          tank={{ ...row, id: row.tankId }}
+          part={activeSection}
+          fishes={data.fishes || []}
+          hasPair={inventory.pairs.rows.some(
+            pair =>
+              pair.isActive &&
+              pair.tankId === row.tankId &&
+              activeSection.slots.includes(pair.sectionId || 'main'),
+          )}
+          onClose={close}
+          onSaved={() => {
+            saved();
+            refresh();
+          }}
+        />
+      )}
+      renderSpawn={(pair, close, saved) => (
+        <SpawnForm initialPairId={pair.id} onClose={close} onSaved={saved} />
+      )}
+      renderTransfer={(source, saved, busy) => (
+        <QuickTransfer
+          source={source}
+          data={data}
+          embedded
+          onBusy={busy}
+          onSaved={() => {
+            saved();
+            refresh();
+          }}
+        />
+      )}
+    />
+  );
+}
+
 const local = StyleSheet.create({
   content: {
     flex: 1,
@@ -691,7 +464,5 @@ const local = StyleSheet.create({
     gap: 9,
     backgroundColor: color.background,
   },
-  actionsScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
-  actionsContent: { gap: 10, paddingBottom: 4 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
 });

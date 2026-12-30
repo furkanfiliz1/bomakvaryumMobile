@@ -1,3 +1,5 @@
+import { pairOccupancy } from '../../../src/v2/utils/layoutOccupancy';
+import { fryOccupancy } from '../../../src/v2/utils/tankRisk';
 import { useRef, useState } from 'react';
 import { Keyboard, ScrollView, Text, TextInput, View } from 'react-native';
 import { Panel, OptionList } from '../components/choice';
@@ -27,21 +29,17 @@ export function SpawnForm({
   onClose,
   onSaved,
   initialPairId,
-  embedded,
-  onBusy,
 }: {
   onClose: () => void;
   onSaved: () => void;
   initialPairId?: string;
-  embedded?: boolean;
-  onBusy?: (busy: boolean) => void;
 }) {
   const { data, newSpawnId, saveSpawn } = usePilot();
   const operation = useRef<string | undefined>(undefined);
   const [field, setField] = useState<keyof typeof titles | null>(null);
   const [pairId, setPairId] = useState(initialPairId || '');
   const [fishId, setFishId] = useState(() => {
-    const initial = data?.pairs.find((pair) => pair.id === initialPairId);
+    const initial = data?.pairs.find(pair => pair.id === initialPairId);
     return initial && initial.maleFishId === initial.femaleFishId
       ? initial.maleFishId
       : '';
@@ -56,7 +54,7 @@ export function SpawnForm({
   const saving = useRef(false);
   if (!data) return null;
   const pairs = pairChoices(data);
-  const pair = data.pairs.find((item) => item.id === pairId);
+  const pair = data.pairs.find(item => item.id === pairId);
   const pairFish = pair
     ? [
         ...new Map([
@@ -87,7 +85,6 @@ export function SpawnForm({
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
-    onBusy?.(true);
     try {
       operation.current ??= newSpawnId();
       await saveSpawn(operation.current, {
@@ -100,7 +97,6 @@ export function SpawnForm({
         estimated: precision === 'estimated',
       });
       Keyboard.dismiss();
-      onBusy?.(false);
       onSaved();
     } catch (issue) {
       setError(
@@ -109,7 +105,6 @@ export function SpawnForm({
     } finally {
       saving.current = false;
       setBusy(false);
-      onBusy?.(false);
     }
   }
   const content = (
@@ -121,10 +116,10 @@ export function SpawnForm({
             options={options[field]}
             value={selected[field]}
             searchable={field !== 'fish'}
-            onChange={(id) => {
+            onChange={id => {
               if (field === 'pair') {
                 setPairId(id);
-                const next = data.pairs.find((item) => item.id === id);
+                const next = data.pairs.find(item => item.id === id);
                 setFishId(
                   next?.maleFishId === next?.femaleFishId
                     ? next?.maleFishId || ''
@@ -149,21 +144,21 @@ export function SpawnForm({
             contentContainerStyle={{ gap: 8 }}
           >
             <Text style={styles.muted}>Kayıt test envanterine eklenir.</Text>
-            {embedded && pair ? (
+            {initialPairId && pair ? (
               <Text style={styles.label}>
                 {pair.maleFishName} / {pair.femaleFishName}
               </Text>
             ) : (
               <FormSelect
                 label="Damızlık çift"
-                value={pairs.find((item) => item.id === pairId)?.name}
+                value={pairs.find(item => item.id === pairId)?.name}
                 onPress={() => setField('pair')}
               />
             )}
             {pair && (
               <FormSelect
                 label="Yavru türü"
-                value={fish.find((item) => item.id === fishId)?.name}
+                value={fish.find(item => item.id === fishId)?.name}
                 onPress={() => setField('fish')}
               />
             )}
@@ -176,7 +171,7 @@ export function SpawnForm({
             />
             {eggSite === 'tile' && (
               <>
-                {embedded && (
+                {initialPairId && (
                   <VisualTargetPicker
                     plan={data.published?.plan}
                     tanks={data.tanks}
@@ -188,12 +183,17 @@ export function SpawnForm({
                         ? pair.tankId + '|' + (pair.sectionId || 'main')
                         : undefined
                     }
+                    occupancy={[
+                      ...data.stocks,
+                      ...pairOccupancy(data.pairs),
+                      ...fryOccupancy(data.batches),
+                    ]}
                     stepByStep
                   />
                 )}
                 <FormSelect
                   label="Hedef akvaryum"
-                  value={targets.find((item) => item.id === target)?.name}
+                  value={targets.find(item => item.id === target)?.name}
                   onPress={() => setField('target')}
                 />
               </>
@@ -249,9 +249,7 @@ export function SpawnForm({
       )}
     </>
   );
-  return embedded ? (
-    content
-  ) : (
+  return (
     <Panel title={field ? titles[field] : 'Çiftten yavru al'} onClose={close}>
       {content}
     </Panel>

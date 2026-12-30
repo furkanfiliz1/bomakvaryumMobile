@@ -81,7 +81,7 @@ export function Choice({
     <>
       <FormSelect
         label={label}
-        value={options.find((item) => item.id === value)?.name}
+        value={options.find(item => item.id === value)?.name}
         onPress={() => setOpen(true)}
       />
       {open && (
@@ -89,7 +89,7 @@ export function Choice({
           <OptionList
             options={options}
             value={value}
-            onChange={(id) => {
+            onChange={id => {
               onChange(id);
               setOpen(false);
             }}
@@ -106,12 +106,14 @@ export function Choice({
 export function Dialog({
   title,
   headerAction,
+  footer,
   children,
   onClose,
   busy,
 }: {
   title: string;
   headerAction?: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
   onClose: () => void;
   busy?: boolean;
@@ -131,6 +133,7 @@ export function Dialog({
       >
         {children}
       </ScrollView>
+      {footer}
     </Panel>
   );
 }

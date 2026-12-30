@@ -1,3 +1,5 @@
+import { pairOccupancy } from '../../../src/v2/utils/layoutOccupancy';
+import { fryOccupancy } from '../../../src/v2/utils/tankRisk';
 import { useRef, useState } from 'react';
 import { Keyboard, ScrollView, Text, View } from 'react-native';
 import { breedingService } from '../../../src/v2/services/breedingService';
@@ -135,6 +137,11 @@ export function QuickTransfer({
           source={sourceKey}
           value={target}
           onChange={setTarget}
+          occupancy={[
+            ...data.stocks,
+            ...pairOccupancy(data.pairs),
+            ...fryOccupancy(data.batches),
+          ]}
           stepByStep
         />
       )}

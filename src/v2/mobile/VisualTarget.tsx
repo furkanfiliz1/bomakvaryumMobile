@@ -6,7 +6,9 @@ import { Btn, Card, Choice, ui } from './ui';
 import { targetFront, targetRoomBounds } from '../utils/targetGeometry';
 import { destination } from '../utils/partitions';
 import type { Plan } from '../types/layout';
-import type { Tank } from '../types/tank';
+import { pairOccupancy } from '../utils/layoutOccupancy';
+import { fryOccupancy } from '../utils/tankRisk';
+import type { Tank, TankStock } from '../types/tank';
 
 type TargetProps = {
   options: { id: string; name: string }[];
@@ -14,6 +16,7 @@ type TargetProps = {
   onChange: (id: string) => void;
   source?: string;
   initiallyOpen?: boolean;
+  stepByStep?: boolean;
 };
 
 export function VisualTarget(props: TargetProps) {
@@ -23,6 +26,11 @@ export function VisualTarget(props: TargetProps) {
       {...props}
       plan={d.view.published?.plan}
       tanks={d.current.tanks}
+      occupancy={[
+        ...d.current.stocks,
+        ...pairOccupancy(d.pairs.rows),
+        ...fryOccupancy(d.batches.rows),
+      ]}
     />
   );
 }
@@ -36,27 +44,30 @@ export function VisualTargetPicker({
   plan,
   tanks,
   stepByStep = false,
-}: TargetProps & { plan?: Plan; tanks: Tank[]; stepByStep?: boolean }) {
+  occupancy = [],
+}: TargetProps & { plan?: Plan; tanks: Tank[]; occupancy?: TankStock[] }) {
   const [open, setOpen] = useState(initiallyOpen);
   const [floorId, setFloor] = useState('');
   const [roomId, setRoom] = useState('');
   const [rackId, setRack] = useState('');
   const sourceTank = plan?.tanks.find(
-    (t) => t.id === destination(source || value).tankId,
+    t => t.id === destination(source || value).tankId,
   );
-  const sourceRack = plan?.racks.find((r) => r.id === sourceTank?.rackId);
-  const sourceRoom = plan?.rooms.find((r) => r.id === sourceRack?.roomId);
+  const sourceRack = plan?.racks.find(r => r.id === sourceTank?.rackId);
+  const sourceRoom = plan?.rooms.find(r => r.id === sourceRack?.roomId);
   const floor =
-    plan?.floors.find((f) => f.id === (floorId || sourceRoom?.floorId)) ||
+    plan?.floors.find(f => f.id === (floorId || sourceRoom?.floorId)) ||
     plan?.floors[0];
   const rooms =
-    plan?.rooms.filter((r) => r.kind === 'room' && r.floorId === floor?.id) || [];
-  const room = rooms.find((r) => r.id === (roomId || sourceRoom?.id)) || rooms[0];
-  const racks = plan?.racks.filter((r) => r.roomId === room?.id) || [];
-  const rack = racks.find((r) => r.id === rackId);
+    plan?.rooms.filter(r => r.kind === 'room' && r.floorId === floor?.id) || [];
+  const room = rooms.find(r => r.id === (roomId || sourceRoom?.id)) || rooms[0];
+  const racks = plan?.racks.filter(r => r.roomId === room?.id) || [];
+  const rack = racks.find(r => r.id === rackId);
   const front =
-    plan && rack ? targetFront(plan, rack, tanks, options) : undefined;
-  const selected = options.find((o) => o.id === value);
+    plan && rack
+      ? targetFront(plan, rack, tanks, options, occupancy)
+      : undefined;
+  const selected = options.find(o => o.id === value);
   function choose(id: string) {
     onChange(id);
     setOpen(false);
@@ -73,7 +84,9 @@ export function VisualTargetPicker({
       />
       {open &&
         (!plan ? (
-          <Text style={ui.muted}>Yayımlanmış plan yok. Listeden hedef seç.</Text>
+          <Text style={ui.muted}>
+            Yayımlanmış plan yok. Listeden hedef seç.
+          </Text>
         ) : (
           <>
             <View style={ui.row}>
@@ -82,7 +95,7 @@ export function VisualTargetPicker({
                   label="Kat"
                   value={floor?.id || ''}
                   options={plan.floors}
-                  onChange={(id) => {
+                  onChange={id => {
                     setFloor(id);
                     setRoom('');
                     setRack('');
@@ -94,7 +107,7 @@ export function VisualTargetPicker({
                   label="Oda"
                   value={room?.id || ''}
                   options={rooms}
-                  onChange={(id) => {
+                  onChange={id => {
                     setRoom(id);
                     setRack('');
                   }}
@@ -102,20 +115,30 @@ export function VisualTargetPicker({
               </View>
             </View>
             {room && (!stepByStep || !rack) && (
-              <Svg width="100%" height={210} viewBox={targetRoomBounds(room)}>
+              <Svg
+                width="100%"
+                height={stepByStep ? 155 : 210}
+                viewBox={targetRoomBounds(room)}
+              >
                 <Polygon
-                  points={room.outline.map((p) => p.x + ',' + p.z).join(' ')}
+                  points={room.outline.map(p => p.x + ',' + p.z).join(' ')}
                   fill="#fff"
                   stroke="#777"
                   strokeWidth={2}
                 />
-                {racks.map((r) => (
+                {racks.map(r => (
                   <G
                     key={r.id}
                     onPress={() => setRack(r.id)}
                     accessibilityLabel={r.name + ' önden seç'}
                     transform={
-                      'translate(' + r.x + ' ' + r.z + ') rotate(' + r.angle + ')'
+                      'translate(' +
+                      r.x +
+                      ' ' +
+                      r.z +
+                      ') rotate(' +
+                      r.angle +
+                      ')'
                     }
                   >
                     <Rect
@@ -157,16 +180,22 @@ export function VisualTargetPicker({
             )}
             {front && rack && (
               <>
-                <Text style={ui.muted}>Önden görünüm · Hedef bölümü seç</Text>
+                <Text style={ui.muted}>
+                  Önden görünüm · Dolu bölümler turuncu
+                </Text>
                 <Svg
                   width="100%"
-                  height={220}
+                  height={stepByStep ? 175 : 220}
                   viewBox={[-5, -5, rack.w + 10, front.height + 10].join(' ')}
                 >
-                  {front.parts.map((p) => (
+                  {front.parts.map(p => (
                     <G
                       key={p.id}
-                      accessibilityLabel={p.name}
+                      accessibilityLabel={
+                        p.name +
+                        (p.occupied ? ' · Dolu' : ' · Boş') +
+                        (p.enabled ? '' : ' · Seçilemez')
+                      }
                       onPress={p.enabled ? () => choose(p.id) : undefined}
                     >
                       <Rect
@@ -178,11 +207,18 @@ export function VisualTargetPicker({
                         fill={
                           p.id === value
                             ? '#23574b'
-                            : p.enabled
-                              ? '#e9f2ed'
-                              : '#dedede'
+                            : p.occupied
+                              ? '#f7d6ae'
+                              : p.enabled
+                                ? '#e9f2ed'
+                                : '#dedede'
                         }
-                        stroke="#595959"
+                        stroke={
+                          p.occupied && !p.enabled ? '#a35417' : '#595959'
+                        }
+                        strokeDasharray={
+                          !p.enabled && p.occupied ? '2 1' : undefined
+                        }
                         strokeWidth={0.8}
                       />
                       <Label
