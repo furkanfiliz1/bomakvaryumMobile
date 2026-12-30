@@ -1,11 +1,26 @@
 {
   "expo": {
     "name": "Bom Akvaryum Pilot",
-    "slug": "bom-akvaryum-pilot",
+    "slug": "bom-akvaryum",
     "scheme": "bom-akvaryum-pilot",
-    "ios": { "bundleIdentifier": "org.reactjs.native.example.bomakvaryumMobile" },
-    "android": { "package": "com.bomakvaryum.expopilot" },
-    "web": { "bundler": "metro", "output": "single" },
-    "plugins": ["expo-router"]
+    "ios": {
+      "bundleIdentifier": "org.reactjs.native.example.bomakvaryumMobile"
+    },
+    "android": {
+      "package": "com.bomakvaryum.expopilot"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "owner": "ffilizzs-team",
+    "extra": {
+      "eas": {
+        "projectId": "6edba98c-7518-4032-b686-fee8fa106e6d"
+      }
+    }
   }
 }
